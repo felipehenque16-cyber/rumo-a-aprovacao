@@ -10,7 +10,7 @@ const TMAP = Object.fromEntries(TOPICS.map(t => [t.id, t]));
 const ANAME = {};
 TOPICS.forEach(t => t.assuntos.forEach(a => { ANAME[t.id + ':' + a.id] = a.name; }));
 const LETTERS = ['A', 'B', 'C', 'D'];
-const EXAM_DATE = new Date(ED.prova);
+const EXAM_DATE = ED.prova ? new Date(ED.prova) : null;
 const SEC_PER_Q = 270; // 3 h para 40 questões = 4,5 min por questão
 const peso = q => (q.t === 'gerais' ? 1 : 2);
 
@@ -60,7 +60,7 @@ function lvl(p) { return p >= 70 ? 'ok' : p >= 50 ? 'mid' : 'low'; }
 function difLabel(d) { return ['', 'Fácil', 'Média', 'Difícil'][d] || ''; }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
 function icons() { if (window.lucide) window.lucide.createIcons(); }
-function daysLeft() { return Math.ceil((EXAM_DATE - Date.now()) / 86400000); }
+function daysLeft() { return EXAM_DATE ? Math.ceil((EXAM_DATE - Date.now()) / 86400000) : null; }
 const pctCell = (s) => s.n ? `<span class="pct ${lvl(s.p)}">${s.p}%</span>` : '<span class="faint">—</span>';
 const barCell = (s) => `<div class="bar ${s.n ? lvl(s.p) : ''}"><span style="width:${s.n ? s.p : 0}%"></span></div>`;
 
@@ -95,9 +95,11 @@ const readCount = t => t.sections.filter(s => state.read[t.id + ':' + s.assunto]
 /* ================= Cabeçalho e navegação ================= */
 function renderMast() {
   const d = daysLeft();
-  $('#mh-exam').innerHTML = d > 0
-    ? `<span class="mh-lbl">Prova objetiva</span><span class="mh-date"><b>dom., 10/01/2027</b> · 14h às 17h</span><span class="mh-count" title="Dias até a prova"><b>${d}</b> ${d === 1 ? 'dia' : 'dias'}</span>`
-    : `<span class="mh-lbl">Prova objetiva realizada em 10/01/2027</span>`;
+  $('#mh-exam').innerHTML = d === null
+    ? `<span class="mh-lbl">Prova objetiva</span><span class="mh-date">Nova data aguardando edital retificador</span>`
+    : d > 0
+      ? `<span class="mh-lbl">Prova objetiva</span><span class="mh-date"><b>${EXAM_DATE.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}</b></span><span class="mh-count" title="Dias até a prova"><b>${d}</b> ${d === 1 ? 'dia' : 'dias'}</span>`
+      : `<span class="mh-lbl">Data prevista para a prova já passou</span>`;
   const swEl = $('#mh-sw');
   if (swEl) { swEl.hidden = !sw; swEl.innerHTML = sw ? `<i data-lucide="timer"></i><span id="mh-sw-time">${fmtTime(sw.acc)}</span>` : ''; }
 }
@@ -153,6 +155,7 @@ router.first = true;
 
 /* ================= Plano de estudos ================= */
 function studyPlan() {
+  if (!EXAM_DATE || Number.isNaN(EXAM_DATE.getTime())) return [];
   const DAY = 86400000;
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const start = new Date(now.getTime() - ((now.getDay() + 6) % 7) * DAY); // segunda-feira
@@ -198,6 +201,7 @@ function viewHome() {
   const plan = studyPlan();
   const weak = weakest(4);
   const d = daysLeft();
+  const prazo = d === null ? 'A definir' : d > 0 ? d : 0;
   return `
   <section class="home-hero">
     <div class="home-hero-copy">
@@ -213,9 +217,9 @@ function viewHome() {
     <div class="home-hero-side">
       <div class="home-hero-mark"><i data-lucide="graduation-cap"></i></div>
       <div class="home-hero-side-label">SUA PRÓXIMA CONQUISTA</div>
-      <div class="home-hero-count">${d > 0 ? d : 0}<small>dias</small></div>
-      <div class="home-hero-side-note">até a prova objetiva</div>
-      <div class="home-hero-date"><i data-lucide="calendar-days"></i> 10 de janeiro de 2027</div>
+      <div class="home-hero-count">${d === null ? '—' : d > 0 ? d : 0}<small>${d === null ? '' : 'dias'}</small></div>
+      <div class="home-hero-side-note">${d === null ? 'nova data aguardando confirmação oficial' : d > 0 ? 'até a prova objetiva' : 'data prevista já ultrapassada'}</div>
+      <div class="home-hero-date"><i data-lucide="calendar-days"></i> ${d === null ? 'Aguardando edital retificador' : EXAM_DATE.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
     </div>
     <div class="home-hero-foot"><span>ASSISTENTE SOCIAL EDUCACIONAL</span><span>PREFEITURA DE CAMPINA GRANDE · PB</span></div>
   </section>
@@ -228,7 +232,7 @@ function viewHome() {
 
   <div class="acct-banner"><div><b>Seu progresso fica salvo neste dispositivo</b><span class="small muted">Respostas, simulados, leituras e cronograma são gravados automaticamente neste navegador. Para levar seus dados a outro aparelho, use Exportar progresso.</span></div><span class="tag primary">Salvamento automático</span></div>
   <div class="strip">
-    <div><div class="strip-label">Estudo nesta semana</div><div class="strip-value">${hm(studiedSince(weekStart()))}</div><div class="strip-sub">meta de ${state.metaHoras} h · ${d > 0 ? d : 0} dias até a prova</div></div>
+    <div><div class="strip-label">Estudo nesta semana</div><div class="strip-value">${hm(studiedSince(weekStart()))}</div><div class="strip-sub">meta de ${state.metaHoras} h · ${prazo === 'A definir' ? 'data da prova a definir' : prazo + ' dias até a prova'}</div></div>
     <div><div class="strip-label">Resumos lidos</div><div class="strip-value">${totalRead}<small> / ${totalSections}</small></div><div class="strip-sub">${pct(totalRead, totalSections)}% do conteúdo</div></div>
     <div><div class="strip-label">Questões resolvidas</div><div class="strip-value">${all.seen}<small> / ${all.total}</small></div><div class="strip-sub">${all.n ? all.p + '% de acerto' : 'nenhuma ainda'} · <a href="#/questoes">resolver</a></div></div>
     <div><div class="strip-label">Simulados</div><div class="strip-value">${sims.length}</div><div class="strip-sub">${best !== null ? 'melhor: ' + best + '%' : 'nenhum realizado'}</div></div>
@@ -250,11 +254,11 @@ function viewHome() {
       </section>
 
       <section class="panel">
-        <div class="panel-head"><h2>Plano de estudos até a prova</h2><span class="xs">${plan.length} semanas · gerado a partir da data de hoje</span></div>
-        <div class="table-wrap"><table class="tbl">
+        <div class="panel-head"><h2>Plano de estudos</h2><span class="xs">${plan.length ? plan.length + ' semanas até a prova' : 'datas em atualização'}</span></div>
+        ${plan.length ? `<div class="table-wrap"><table class="tbl">
           <thead><tr><th>Sem.</th><th>Período</th><th>Foco</th><th class="hide-sm">Meta</th></tr></thead>
           <tbody>${plan.map(w => `<tr class="${w.cur ? 'hl' : ''}"><td class="tnum">${w.n}${w.cur ? ' <span class="tag primary">atual</span>' : ''}</td><td class="tnum" style="white-space:nowrap">${w.per}</td><td>${w.foco}</td><td class="hide-sm muted">${w.meta}</td></tr>`).join('')}</tbody>
-        </table></div>
+        </table></div>` : `<div class="empty-inline">${esc(ED.situacaoProva)} Seu cronograma semanal continua disponível em <a href="#/cronograma">Meu cronograma</a>.</div>`}
       </section>
     </div>
 
@@ -347,7 +351,7 @@ function viewEdital() {
     <h1 class="page-title">Edital e prova</h1>
     <p class="page-lead">Resumo das regras que interessam ao cargo de Assistente Social Educacional e texto do conteúdo programático específico, com o tópico correspondente nesta plataforma.</p>
   </div>
-  <div class="note warn"><b>Acompanhe as retificações.</b> Em junho de 2026, decisão judicial determinou ajustes nos editais (inclusive conteúdo de Geografia de Campina Grande e regras de cotas), conforme <a href="${ED.links.decisao}" target="_blank" rel="noopener">noticiado na imprensa local</a>. A <a href="${ED.links.retif5}" target="_blank" rel="noopener">Retificação nº 05/2026</a> atualizou vagas e cronograma; confira sempre a versão mais recente no site da IDECAN.</div>
+  <div class="note warn"><b>Atualização importante — ${ED.ultimaAtualizacao}.</b> ${esc(ED.situacaoProva)} Consulte a <a href="${ED.links.notaPublica}" target="_blank" rel="noopener">nota pública da Prefeitura</a> e acompanhe a publicação do <a href="https://concurso.idecan.org.br/" target="_blank" rel="noopener">edital retificador no IDECAN</a>. Não considere a antiga data de 10/01/2027 como confirmada.</div>
 
   <div class="cols-2">
     <section class="panel">
