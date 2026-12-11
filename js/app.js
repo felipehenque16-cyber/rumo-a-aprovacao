@@ -635,7 +635,7 @@ function viewPractice() {
   <div class="page-head">
     <div class="crumb">Prática</div>
     <h1 class="page-title">Resolver questões</h1>
-    <p class="page-lead">Banco com ${QS.length} questões comentadas dos tópicos já cadastrados. Ainda faltam questões de Língua Portuguesa e Noções de Informática, previstas para o cargo de nível superior. Responda no seu ritmo, sem cronômetro; o gabarito só aparece quando você pedir.</p>
+    <p class="page-lead">Banco com ${QS.length} questões comentadas dos tópicos já cadastrados. Português e Informática já têm material e questões iniciais; esses dois blocos seguem em expansão para cobrir melhor o Anexo II. Responda no seu ritmo, sem cronômetro; o gabarito só aparece quando você pedir.</p>
   </div>
   <section class="panel qz-filters ${qzOpen ? 'open' : ''}">
     <div class="panel-body">
