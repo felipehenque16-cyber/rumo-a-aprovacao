@@ -249,8 +249,7 @@ function viewHome() {
         <a href="#/simulado"><i data-lucide="clipboard-check"></i><span>Simulados</span><i data-lucide="arrow-up-right"></i></a>
         <a href="#/cronograma"><i data-lucide="calendar-days"></i><span>Cronograma</span><i data-lucide="arrow-up-right"></i></a>
       </nav>
-    </main>
-    ${footerNote()}`;
+    </main>`;
 }
 
 function histItem(s) {
