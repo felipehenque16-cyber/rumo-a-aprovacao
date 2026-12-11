@@ -486,7 +486,7 @@ function filteredBank(t) {
     if (q.t !== t.id) return false;
     if (bankFilter.a !== 'all' && q.a !== bankFilter.a) return false;
     if (bankFilter.dif !== 'all' && String(q.dif) !== bankFilter.dif) return false;
-    if (bankFilter.disciplina !== 'all' && q.disciplina !== bankFilter.disciplina) return false;
+    
     const at = state.attempts[q.id];
     if (bankFilter.status === 'new' && at) return false;
     if (bankFilter.status === 'wrong' && !(at && at.last === false)) return false;
@@ -500,7 +500,6 @@ function viewBank(t) {
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
   const st = topicStats(t.id);
   const all = QS.filter(q => q.t === t.id);
-  const disciplines = [...new Set(all.map(q => q.disciplina).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const dist = [1, 2, 3].map(d => all.filter(q => q.dif === d).length);
   return `
   <div class="bank-sum">
@@ -513,7 +512,6 @@ function viewBank(t) {
   <div class="filters">
     <label class="sr-only" for="f-a">Assunto</label>
     <select class="select" id="f-a" data-filter="a">${opt('all', 'Todos os assuntos', bankFilter.a)}${t.assuntos.map(a => opt(a.id, a.name, bankFilter.a)).join('')}</select>
-    ${disciplines.length ? `<label class="sr-only" for="f-disciplina">Disciplina curricular</label><select class="select" id="f-disciplina" data-filter="disciplina">${opt('all', 'Todas as disciplinas', bankFilter.disciplina)}${disciplines.map(d => opt(d, esc(d), bankFilter.disciplina)).join('')}</select>` : ''}
     <label class="sr-only" for="f-dif">Dificuldade</label>
     <select class="select" id="f-dif" data-filter="dif">${opt('all', 'Qualquer dificuldade', bankFilter.dif)}${opt('1', 'Fácil', bankFilter.dif)}${opt('2', 'Média', bankFilter.dif)}${opt('3', 'Difícil', bankFilter.dif)}</select>
     <label class="sr-only" for="f-status">Situação</label>
@@ -540,7 +538,7 @@ function qMeta(q, num) {
   const at = state.attempts[q.id];
   return `<div class="q-meta">
     ${num !== undefined ? `<span class="q-num">Questão ${String(num).padStart(2, '0')}</span>` : ''}
-    ${parseRoute()[0] === 'questoes' ? `<span class="faint tnum">${TMAP[q.t].num}</span>` : ''}<span>${esc(ANAME[q.t + ':' + q.a])}</span>${q.disciplina ? `<span class="sep">·</span><span class="q-discipline">${esc(q.disciplina)}</span>` : ''}<span class="sep">·</span><span>${difLabel(q.dif)}</span>
+    ${parseRoute()[0] === 'questoes' ? `<span class="faint tnum">${TMAP[q.t].num}</span>` : ''}<span>${esc(ANAME[q.t + ':' + q.a])}</span><span class="sep">·</span><span>${difLabel(q.dif)}</span>
     ${isPending(q.id) ? '<span class="right tag primary">Respondida</span>' : at ? `<span class="right tag ${at.last ? 'ok' : 'bad'}">${at.ok}/${at.n} acertos</span>` : ''}
   </div>`;
 }
@@ -594,11 +592,11 @@ function qCard(q, num) {
 
 
 /* ===== Resolver questões (prática livre, separada do simulado) ===== */
-const QZ_BLANK = () => ({ t: 'all', a: 'all', dif: 'all', disciplina: 'all', status: 'all', fmt: 'all', busca: '' });
+const QZ_BLANK = () => ({ t: 'all', a: 'all', dif: 'all', status: 'all', fmt: 'all', busca: '' });
 let qz = QZ_BLANK();
 let qzOpt = { modo: 'lista', ordem: 'edital' };
 let qzIdx = 0, qzPage = 0, qzRand = {}, qzOpen = false;
-const qzActive = () => ['t', 'a', 'dif', 'disciplina', 'status', 'fmt'].filter(k => qz[k] !== 'all').length + (qz.busca.trim() ? 1 : 0);
+const qzActive = () => ['t', 'a', 'dif', 'status', 'fmt'].filter(k => qz[k] !== 'all').length + (qz.busca.trim() ? 1 : 0);
 const QZ_STEP = 20;
 let qzShown = QZ_STEP;
 const TORDER = Object.fromEntries(TOPICS.map((t, i) => [t.id, i]));
@@ -611,7 +609,6 @@ function qzList() {
     if (qz.t !== 'all' && q.t !== qz.t) return false;
     if (qz.a !== 'all' && q.a !== qz.a) return false;
     if (qz.dif !== 'all' && String(q.dif) !== qz.dif) return false;
-    if (qz.disciplina !== 'all' && q.disciplina !== qz.disciplina) return false;
     if (qz.fmt !== 'all' && qFormat(q) !== qz.fmt) return false;
     const at = state.attempts[q.id];
     if (qz.status === 'new' && at) return false;
@@ -630,14 +627,12 @@ function qzResetPos() { qzIdx = 0; qzPage = 0; qzShown = QZ_STEP; }
 function viewPractice() {
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
   const tSel = qz.t !== 'all' ? TMAP[qz.t] : null;
-  const disciplinePool = QS.filter(q => qz.t === 'all' || q.t === qz.t).map(q => q.disciplina).filter(Boolean);
-  const disciplineOptions = [...new Set(disciplinePool)].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const counts = { af: 0, inc: 0, dir: 0 }; QS.forEach(q => counts[qFormat(q)]++);
   return `
   <div class="page-head">
     <div class="crumb">Prática</div>
     <h1 class="page-title">Resolver questões</h1>
-    <p class="page-lead">Banco completo com ${QS.length} questões comentadas de todos os tópicos do edital. Responda no seu ritmo, sem cronômetro. Ao marcar uma alternativa, a questão fica registrada como respondida e o gabarito só aparece quando você pedir.</p>
+    <p class="page-lead">Banco com ${QS.length} questões comentadas dos tópicos já cadastrados. Ainda faltam questões de Língua Portuguesa e Noções de Informática, previstas para o cargo de nível superior. Responda no seu ritmo, sem cronômetro; o gabarito só aparece quando você pedir.</p>
   </div>
   <section class="panel qz-filters ${qzOpen ? 'open' : ''}">
     <div class="panel-body">
@@ -645,7 +640,6 @@ function viewPractice() {
       <div class="qz-grid">
         <div class="fg"><label for="qz-t">Tópico</label><select class="select" id="qz-t" data-qz="t">${opt('all', 'Todos os tópicos', qz.t)}${TOPICS.map(t => opt(t.id, t.num + ' · ' + esc(t.title), qz.t)).join('')}</select></div>
         <div class="fg"><label for="qz-a">Assunto</label><select class="select" id="qz-a" data-qz="a" ${tSel ? '' : 'disabled'}>${opt('all', tSel ? 'Todos os assuntos' : 'Escolha um tópico', qz.a)}${tSel ? tSel.assuntos.map(a => opt(a.id, esc(a.name), qz.a)).join('') : ''}</select></div>
-        <div class="fg"><label for="qz-disciplina">Disciplina curricular</label><select class="select" id="qz-disciplina" data-qz="disciplina">${opt('all', 'Todas as disciplinas', qz.disciplina)}${disciplineOptions.map(d => opt(d, esc(d), qz.disciplina)).join('')}</select></div>
         <div class="fg"><label for="qz-dif">Dificuldade</label><select class="select" id="qz-dif" data-qz="dif">${opt('all', 'Qualquer', qz.dif)}${opt('1', 'Fácil', qz.dif)}${opt('2', 'Média', qz.dif)}${opt('3', 'Difícil', qz.dif)}</select></div>
         <div class="fg"><label for="qz-status">Situação</label><select class="select" id="qz-status" data-qz="status">${opt('all', 'Todas', qz.status)}${opt('new', 'Não resolvidas', qz.status)}${opt('wrong', 'Errei na última', qz.status)}${opt('right', 'Acertei na última', qz.status)}</select></div>
         <div class="fg"><label for="qz-fmt">Formato</label><select class="select" id="qz-fmt" data-qz="fmt">${opt('all', 'Todos', qz.fmt)}${opt('dir', 'Direta (' + counts.dir + ')', qz.fmt)}${opt('af', 'Afirmativas I a IV (' + counts.af + ')', qz.fmt)}${opt('inc', 'Incorreta / exceto (' + counts.inc + ')', qz.fmt)}</select></div>
@@ -743,8 +737,8 @@ function assuntoTable(topics, showTopicRows) {
 const ESPEC = TOPICS.filter(t => t.id !== 'gerais').map(t => t.id);
 function selFor(ids) { return Object.fromEntries(TOPICS.flatMap(t => t.assuntos.map(a => [t.id + ':' + a.id, ids.includes(t.id)]))); }
 const PRESETS = {
-  prova: { label: 'Formato da prova', desc: '20 questões de conhecimentos específicos · 90 min · gabarito ao final', n: 20, ids: ESPEC, mode: 'prova' },
-  longo: { label: 'Simulado longo', desc: '40 questões de todo o conteúdo · 3 h · gabarito ao final', n: 40, ids: TOPICS.map(t => t.id), mode: 'prova' },
+  prova: { label: 'Treino de específicos', desc: '20 questões específicas · 90 min · gabarito ao final', n: 20, ids: ESPEC, mode: 'prova' },
+  longo: { label: 'Treino amplo do banco', desc: 'Até 40 questões dos assuntos já cadastrados · 3 h · gabarito ao final', n: 40, ids: TOPICS.map(t => t.id), mode: 'prova' },
   livre: { label: 'Personalizado', desc: 'Escolha assuntos, quantidade, tempo e modo de correção', n: 10, ids: TOPICS.map(t => t.id), mode: 'treino' }
 };
 let cfg = { preset: 'prova', sel: selFor(ESPEC), n: 20, tempoAuto: true, minutos: 90, mode: 'prova', prior: 'mix' };
@@ -758,7 +752,7 @@ function viewConfig() {
   <div class="page-head">
     <div class="crumb">Prática</div>
     <h1 class="page-title">Simulador de prova</h1>
-    <p class="page-lead">Questões de múltipla escolha com quatro alternativas, como na prova da IDECAN. O tempo automático segue o ritmo da prova real: 3 horas para 40 questões (4,5 minutos por questão).</p>
+    <p class="page-lead">Os treinos usam questões de múltipla escolha com quatro alternativas. Atenção: o quadro de nível superior do edital apresenta divergência entre a soma das disciplinas e o total declarado; até publicação de retificação esclarecedora, estes simulados são ferramentas de treino, não uma reprodução fiel da prova.</p>
   </div>
   ${banner}
   <div class="presets" role="radiogroup" aria-label="Tipo de simulado">
