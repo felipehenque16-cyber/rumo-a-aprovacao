@@ -366,7 +366,7 @@ function viewEdital() {
   <div class="page-head">
     <div class="crumb">Concurso</div>
     <h1 class="page-title">Edital e prova</h1>
-    <p class="page-lead">Resumo das regras que interessam ao cargo de Assistente Social Educacional e texto do conteúdo programático específico, com o tópico correspondente nesta plataforma.</p>
+    <p class="page-lead">Resumo das regras do cargo de Assistente Social Educacional e do conteúdo programático do Anexo II, com os tópicos correspondentes nesta plataforma.</p>
   </div>
   <div class="note warn"><b>Atualização importante — ${ED.ultimaAtualizacao}.</b> ${esc(ED.situacaoProva)} Consulte a <a href="${ED.links.notaPublica}" target="_blank" rel="noopener">nota pública da Prefeitura</a> e acompanhe a publicação do <a href="https://concurso.idecan.org.br/" target="_blank" rel="noopener">edital retificador no IDECAN</a>. Não considere a antiga data de 10/01/2027 como confirmada.</div>
 
@@ -377,7 +377,7 @@ function viewEdital() {
     </section>
     <section class="panel">
       <div class="panel-head"><h2>Cronograma</h2><span class="xs">Atualizado em ${ED.ultimaAtualizacao}</span></div>
-      <table class="tbl"><tbody>${ED.cronograma.map(c => `<tr class="${c[0] === '10/01/2027' ? 'hl' : ''}"><td class="k tnum">${c[0]}</td><td>${esc(c[1])}</td></tr>`).join('')}</tbody></table>
+      <table class="tbl"><tbody>${ED.cronograma.map(c => `<tr><td class="k tnum">${c[0]}</td><td>${esc(c[1])}</td></tr>`).join('')}</tbody></table>
     </section>
   </div>
 
@@ -385,11 +385,11 @@ function viewEdital() {
     <div class="panel-head"><h2>Prova objetiva — nível superior (item 10.1.2)</h2></div>
     <div class="table-wrap"><table class="tbl">
       <thead><tr><th>Área</th><th>Disciplina</th><th class="num">Questões</th><th class="num">Peso</th><th class="num">Máximo</th><th class="hide-sm">Nesta plataforma</th></tr></thead>
-      <tbody>${ED.composicao.map(c => `<tr><td class="muted">${c[0]}</td><td>${c[1]}</td><td class="num">${String(c[2]).padStart(2, '0')}</td><td class="num">${c[3]}</td><td class="num">${c[4]}</td><td class="hide-sm">${c[5] ? (c[0] === 'Conhecimentos Específicos' ? 'Tópicos 01 a 07' : 'Tópico 08') : '<span class="faint">Não incluído</span>'}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="2">Total</td><td class="num">40</td><td class="num"></td><td class="num">60,00</td><td class="hide-sm"></td></tr></tfoot>
+      <tbody>${ED.composicao.map(c => `<tr><td class="muted">${c[0]}</td><td>${c[1]}</td><td class="num">${String(c[2]).padStart(2, '0')}</td><td class="num">${c[3]}</td><td class="num">${c[4]}</td><td class="hide-sm">${c[5] ? (c[0] === 'Conhecimentos Específicos' ? 'Tópicos 01 a 07' : c[1] === 'Língua Portuguesa' ? 'Tópico 09' : c[1] === 'Noções de Informática' ? 'Tópico 10' : 'Tópico 08') : '<span class="faint">Não incluído</span>'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">Total declarado (item 10.2)</td><td class="num">40</td><td class="num"></td><td class="num">60,00</td><td class="hide-sm"></td></tr></tfoot>
     </table></div>
     <div class="panel-body small muted" style="border-top:1px solid var(--color-divider)">
-      * O quadro do edital indica peso "3,00" para História de Campina Grande, mas pontuação máxima de 3,00 para 3 questões — o que corresponde a peso 1,00. A soma das linhas do quadro também resulta em 41 questões, enquanto o item 10.2 fixa 40. São inconsistências do próprio edital; acompanhe eventual retificação.
+      * O quadro do edital indica peso "3,00" para História de Campina Grande, mas pontuação máxima de 3,00 para 3 questões — o que corresponde a peso 1,00. A soma das linhas resulta em 41 questões e 61 pontos, enquanto o item 10.2 declara 40 questões e 60 pontos. O item 10.2.2 ainda determina 1 ponto para cada questão geral. São inconsistências do próprio edital; acompanhe eventual retificação.
     </div>
   </section>
 
@@ -415,7 +415,7 @@ function viewEdital() {
   </section>
 
   <section class="panel" style="margin-top:var(--space-5)">
-    <div class="panel-head"><h2>Conhecimentos específicos — texto do edital</h2><span class="xs">Anexo II · Assistente Social Educacional</span></div>
+    <div class="panel-head"><h2>Conteúdo programático — texto do edital</h2><span class="xs">Anexo II · Assistente Social Educacional</span></div>
     ${ED.conteudo.map((c, i) => `<div class="ed-item"><span class="ed-n">${String(i + 1).padStart(2, '0')}</span><div><p class="ed-text">${esc(c[0])}</p><div class="ed-links">${c[1].map(id => `<a href="#/topico/${id}">${TMAP[id].num} · ${esc(TMAP[id].title)}</a>`).join('')}</div></div></div>`).join('')}
   </section>
 
