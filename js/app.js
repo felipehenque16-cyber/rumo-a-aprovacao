@@ -290,6 +290,7 @@ function viewHome() {
       <div class="home-hero-actions">
         <a class="btn btn-primary" href="#/questoes"><i data-lucide="book-open"></i> Começar a estudar</a>
         <a class="btn home-hero-secondary" href="#/edital">Consultar edital <i data-lucide="arrow-up-right"></i></a>
+        <a class="btn home-hero-secondary" href="#/jogos"><i data-lucide="gamepad-2"></i> Jogos de fixação</a>
       </div>
     </div>
     <div class="home-hero-side">
