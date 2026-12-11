@@ -10,17 +10,24 @@ const TMAP = Object.fromEntries(TOPICS.map(t => [t.id, t]));
 const ANAME = {};
 TOPICS.forEach(t => t.assuntos.forEach(a => { ANAME[t.id + ':' + a.id] = a.name; }));
 const LETTERS = ['A', 'B', 'C', 'D'];
-const EXAM_DATE = new Date(ED.prova);
+const EXAM_DATE = ED.prova ? new Date(ED.prova) : null;
 const SEC_PER_Q = 270; // 3 h para 40 questões = 4,5 min por questão
-const peso = q => (q.t === 'gerais' ? 1 : 2);
+const GENERAIS = new Set(['gerais', 'port', 'info']);
+const isGeneral = q => GENERAIS.has(q.t);
+const peso = q => (isGeneral(q) ? 1 : 2);
 
 /* ================= Estado (em memória, com exportação/importação) ================= */
-function blankState() { return { attempts: {}, sims: [], read: {}, sessions: [], agenda: [], metaHoras: 12 }; }
+function blankState() { return { attempts: {}, sims: [], read: {}, sessions: [], agenda: [], metaHoras: 12, bankAnswers: {}, bankReveal: {}, activeExam: null }; }
 const STORAGE_KEY = 'caderno-ss-pmcg-2026-v1';
 let state = blankState();
 let dirty = false;
-function save() { dirty = true; if (typeof onSave === 'function') onSave(); }
-function exportCode() { return JSON.stringify({ app: 'caderno-ss', v: 3, at: Date.now(), data: { attempts: state.attempts, sims: state.sims, read: state.read, sessions: state.sessions, agenda: state.agenda, metaHoras: state.metaHoras } }); }
+function save() {
+  dirty = true;
+  if (typeof bankAnswers !== 'undefined') { state.bankAnswers = bankAnswers; state.bankReveal = bankReveal; }
+  if (typeof exam !== 'undefined') state.activeExam = exam && !exam.finished ? Object.assign({}, exam, { savedAt: Date.now() }) : null;
+  if (typeof onSave === 'function') onSave();
+}
+function exportCode() { return JSON.stringify({ app: 'caderno-ss', v: 4, at: Date.now(), data: { attempts: state.attempts, sims: state.sims, read: state.read, sessions: state.sessions, agenda: state.agenda, metaHoras: state.metaHoras, bankAnswers, bankReveal, activeExam: exam && !exam.finished ? Object.assign({}, exam, { savedAt: Date.now() }) : null } }); }
 function importCode(txt) {
   const obj = JSON.parse(txt);
   const d = obj && obj.data ? obj.data : obj;
@@ -30,9 +37,17 @@ function importCode(txt) {
   state = Object.assign(blankState(), { attempts, sims: (d.sims || []).filter(s => s.qs && s.qs.every(valid)), read: d.read || {},
     sessions: Array.isArray(d.sessions) ? d.sessions.filter(x => x && x.start && x.dur > 0) : [],
     agenda: Array.isArray(d.agenda) ? d.agenda.filter(x => x && x.dia >= 0 && x.dia <= 6 && x.hora) : [],
-    metaHoras: d.metaHoras >= 1 && d.metaHoras <= 80 ? d.metaHoras : 12 });
+    metaHoras: d.metaHoras >= 1 && d.metaHoras <= 80 ? d.metaHoras : 12,
+    bankAnswers: Object.fromEntries(Object.entries(d.bankAnswers || {}).filter(([id, v]) => valid(id) && Number.isInteger(v) && v >= 0 && v <= 3)),
+    bankReveal: Object.fromEntries(Object.entries(d.bankReveal || {}).filter(([id, v]) => valid(id) && v === true)),
+    activeExam: (() => {
+      const e = d.activeExam;
+      if (!e || !Array.isArray(e.qs) || !e.qs.length || !e.qs.every(valid) || !Number.isInteger(e.idx) || e.idx < 0 || e.idx >= e.qs.length || !Number.isFinite(e.remaining) || e.remaining <= 0) return null;
+      const elapsed = !e.paused && e.savedAt ? Math.max(0, (Date.now() - e.savedAt) / 1000) : 0;
+      return Object.assign({}, e, { remaining: Math.max(0, e.remaining - elapsed), answers: e.answers || {}, flags: e.flags || {}, checked: e.checked || {} });
+    })() });
   dirty = false;
-  try { localStorage.setItem(STORAGE_KEY, exportCode()); } catch (e) {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ app: 'caderno-ss', v: 4, at: Date.now(), data: state })); } catch (e) {}
 }
 try {
   const saved = localStorage.getItem(STORAGE_KEY);
@@ -60,7 +75,7 @@ function lvl(p) { return p >= 70 ? 'ok' : p >= 50 ? 'mid' : 'low'; }
 function difLabel(d) { return ['', 'Fácil', 'Média', 'Difícil'][d] || ''; }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
 function icons() { if (window.lucide) window.lucide.createIcons(); }
-function daysLeft() { return Math.ceil((EXAM_DATE - Date.now()) / 86400000); }
+function daysLeft() { return EXAM_DATE ? Math.ceil((EXAM_DATE - Date.now()) / 86400000) : null; }
 const pctCell = (s) => s.n ? `<span class="pct ${lvl(s.p)}">${s.p}%</span>` : '<span class="faint">—</span>';
 const barCell = (s) => `<div class="bar ${s.n ? lvl(s.p) : ''}"><span style="width:${s.n ? s.p : 0}%"></span></div>`;
 
@@ -95,9 +110,11 @@ const readCount = t => t.sections.filter(s => state.read[t.id + ':' + s.assunto]
 /* ================= Cabeçalho e navegação ================= */
 function renderMast() {
   const d = daysLeft();
-  $('#mh-exam').innerHTML = d > 0
-    ? `<span class="mh-lbl">Prova objetiva</span><span class="mh-date"><b>dom., 10/01/2027</b> · 14h às 17h</span><span class="mh-count" title="Dias até a prova"><b>${d}</b> ${d === 1 ? 'dia' : 'dias'}</span>`
-    : `<span class="mh-lbl">Prova objetiva realizada em 10/01/2027</span>`;
+  $('#mh-exam').innerHTML = d === null
+    ? `<span class="mh-lbl">Prova objetiva</span><span class="mh-date">Nova data aguardando edital retificador</span>`
+    : d > 0
+      ? `<span class="mh-lbl">Prova objetiva</span><span class="mh-date"><b>${EXAM_DATE.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}</b></span><span class="mh-count" title="Dias até a prova"><b>${d}</b> ${d === 1 ? 'dia' : 'dias'}</span>`
+      : `<span class="mh-lbl">Data prevista para a prova já passou</span>`;
   const swEl = $('#mh-sw');
   if (swEl) { swEl.hidden = !sw; swEl.innerHTML = sw ? `<i data-lucide="timer"></i><span id="mh-sw-time">${fmtTime(sw.acc)}</span>` : ''; }
 }
@@ -153,6 +170,7 @@ router.first = true;
 
 /* ================= Plano de estudos ================= */
 function studyPlan() {
+  if (!EXAM_DATE || Number.isNaN(EXAM_DATE.getTime())) return [];
   const DAY = 86400000;
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const start = new Date(now.getTime() - ((now.getDay() + 6) % 7) * DAY); // segunda-feira
@@ -198,7 +216,9 @@ function viewHome() {
   const plan = studyPlan();
   const weak = weakest(4);
   const d = daysLeft();
+  const prazo = d === null ? 'A definir' : d > 0 ? d : 0;
   return `
+  <div class="note warn"><b>Concurso com data em atualização.</b> ${esc(ED.situacaoProva)} <a href="${ED.links.notaPublica}" target="_blank" rel="noopener">Consultar nota oficial</a>.</div>
   <section class="home-hero">
     <div class="home-hero-copy">
       <div class="home-eyebrow"><span class="home-eyebrow-dot"></span> SUA JORNADA DE PREPARAÇÃO</div>
@@ -213,9 +233,9 @@ function viewHome() {
     <div class="home-hero-side">
       <div class="home-hero-mark"><i data-lucide="graduation-cap"></i></div>
       <div class="home-hero-side-label">SUA PRÓXIMA CONQUISTA</div>
-      <div class="home-hero-count">${d > 0 ? d : 0}<small>dias</small></div>
-      <div class="home-hero-side-note">até a prova objetiva</div>
-      <div class="home-hero-date"><i data-lucide="calendar-days"></i> 10 de janeiro de 2027</div>
+      <div class="home-hero-count">${d === null ? '—' : d > 0 ? d : 0}<small>${d === null ? '' : 'dias'}</small></div>
+      <div class="home-hero-side-note">${d === null ? 'nova data aguardando confirmação oficial' : d > 0 ? 'até a prova objetiva' : 'data prevista já ultrapassada'}</div>
+      <div class="home-hero-date"><i data-lucide="calendar-days"></i> ${d === null ? 'Aguardando edital retificador' : EXAM_DATE.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
     </div>
     <div class="home-hero-foot"><span>ASSISTENTE SOCIAL EDUCACIONAL</span><span>PREFEITURA DE CAMPINA GRANDE · PB</span></div>
   </section>
@@ -228,7 +248,7 @@ function viewHome() {
 
   <div class="acct-banner"><div><b>Seu progresso fica salvo neste dispositivo</b><span class="small muted">Respostas, simulados, leituras e cronograma são gravados automaticamente neste navegador. Para levar seus dados a outro aparelho, use Exportar progresso.</span></div><span class="tag primary">Salvamento automático</span></div>
   <div class="strip">
-    <div><div class="strip-label">Estudo nesta semana</div><div class="strip-value">${hm(studiedSince(weekStart()))}</div><div class="strip-sub">meta de ${state.metaHoras} h · ${d > 0 ? d : 0} dias até a prova</div></div>
+    <div><div class="strip-label">Estudo nesta semana</div><div class="strip-value">${hm(studiedSince(weekStart()))}</div><div class="strip-sub">meta de ${state.metaHoras} h · ${prazo === 'A definir' ? 'data da prova a definir' : prazo + ' dias até a prova'}</div></div>
     <div><div class="strip-label">Resumos lidos</div><div class="strip-value">${totalRead}<small> / ${totalSections}</small></div><div class="strip-sub">${pct(totalRead, totalSections)}% do conteúdo</div></div>
     <div><div class="strip-label">Questões resolvidas</div><div class="strip-value">${all.seen}<small> / ${all.total}</small></div><div class="strip-sub">${all.n ? all.p + '% de acerto' : 'nenhuma ainda'} · <a href="#/questoes">resolver</a></div></div>
     <div><div class="strip-label">Simulados</div><div class="strip-value">${sims.length}</div><div class="strip-sub">${best !== null ? 'melhor: ' + best + '%' : 'nenhum realizado'}</div></div>
@@ -250,11 +270,11 @@ function viewHome() {
       </section>
 
       <section class="panel">
-        <div class="panel-head"><h2>Plano de estudos até a prova</h2><span class="xs">${plan.length} semanas · gerado a partir da data de hoje</span></div>
-        <div class="table-wrap"><table class="tbl">
+        <div class="panel-head"><h2>Plano de estudos</h2><span class="xs">${plan.length ? plan.length + ' semanas até a prova' : 'datas em atualização'}</span></div>
+        ${plan.length ? `<div class="table-wrap"><table class="tbl">
           <thead><tr><th>Sem.</th><th>Período</th><th>Foco</th><th class="hide-sm">Meta</th></tr></thead>
           <tbody>${plan.map(w => `<tr class="${w.cur ? 'hl' : ''}"><td class="tnum">${w.n}${w.cur ? ' <span class="tag primary">atual</span>' : ''}</td><td class="tnum" style="white-space:nowrap">${w.per}</td><td>${w.foco}</td><td class="hide-sm muted">${w.meta}</td></tr>`).join('')}</tbody>
-        </table></div>
+        </table></div>` : `<div class="empty-inline">${esc(ED.situacaoProva)} Seu cronograma semanal continua disponível em <a href="#/cronograma">Meu cronograma</a>.</div>`}
       </section>
     </div>
 
@@ -284,8 +304,9 @@ function viewHome() {
         <table class="tbl">
           <thead><tr><th>Disciplina</th><th class="num">Quest.</th><th class="num">Pontos</th></tr></thead>
           <tbody>${ED.composicao.map(c => `<tr><td>${c[1]}${c[5] ? '' : ' <span class="xs faint">(fora do escopo)</span>'}</td><td class="num">${c[2]}</td><td class="num">${c[4]}</td></tr>`).join('')}</tbody>
-          <tfoot><tr><td>Total</td><td class="num">40</td><td class="num">60,00</td></tr></tfoot>
+          <tfoot><tr><td>Soma das linhas</td><td class="num">${ED.composicao.reduce((n, c) => n + Number(c[2] || 0), 0)}</td><td class="num">${ED.composicao.reduce((n, c) => n + Number(String(c[4]).replace(',', '.')), 0).toFixed(2).replace('.', ',')}</td></tr></tfoot>
         </table>
+        <p class="small note warn" style="margin-top:var(--space-3)"><b>Divergência no edital:</b> o quadro de nível superior soma 41 questões e 61 pontos pelas linhas listadas, mas declara total de 40 questões e 60 pontos. O item 10.2.2 também estabelece 1 ponto para questões gerais, enquanto a linha de História indica peso 3,00. Até esclarecimento oficial, os simulados desta plataforma não representam fielmente a distribuição da prova.</p>
       </section>
 
       <section class="panel">
@@ -319,7 +340,7 @@ function weakest(k) {
 
 function footerNote() {
   return `<div class="footer-note">
-    Informações do concurso conforme o <a href="${ED.links.edital}" target="_blank" rel="noopener">Edital nº 01/2026 (PMCG/IDECAN)</a> e a <a href="${ED.links.retif5}" target="_blank" rel="noopener">Retificação nº 05/2026</a>; acompanhe novas retificações no site da banca.
+    Informações do concurso conforme o <a href="${ED.links.edital}" target="_blank" rel="noopener">Edital nº 01/2026 (PMCG/IDECAN)</a> e a <a href="${ED.links.retif5}" target="_blank" rel="noopener">Retificação nº 05/2026</a>. A situação atual do cronograma consta na <a href="${ED.links.notaPublica}" target="_blank" rel="noopener">nota pública municipal de 10/12/2026</a>; acompanhe o <a href="https://concurso.idecan.org.br/" target="_blank" rel="noopener">portal oficial do IDECAN</a>.
     As questões foram elaboradas para este material, no formato e no padrão de cobrança da IDECAN; não são reproduções de provas.
     Textos legais conferidos no Planalto: <a href="https://www.planalto.gov.br/ccivil_03/leis/l9394.htm" target="_blank" rel="noopener">LDB</a>,
     <a href="https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2019/lei/L13935.htm" target="_blank" rel="noopener">Lei 13.935/2019</a>,
@@ -345,9 +366,9 @@ function viewEdital() {
   <div class="page-head">
     <div class="crumb">Concurso</div>
     <h1 class="page-title">Edital e prova</h1>
-    <p class="page-lead">Resumo das regras que interessam ao cargo de Assistente Social Educacional e texto do conteúdo programático específico, com o tópico correspondente nesta plataforma.</p>
+    <p class="page-lead">Resumo das regras do cargo de Assistente Social Educacional e do conteúdo programático do Anexo II, com os tópicos correspondentes nesta plataforma.</p>
   </div>
-  <div class="note warn"><b>Acompanhe as retificações.</b> Em junho de 2026, decisão judicial determinou ajustes nos editais (inclusive conteúdo de Geografia de Campina Grande e regras de cotas), conforme <a href="${ED.links.decisao}" target="_blank" rel="noopener">noticiado na imprensa local</a>. A <a href="${ED.links.retif5}" target="_blank" rel="noopener">Retificação nº 05/2026</a> atualizou vagas e cronograma; confira sempre a versão mais recente no site da IDECAN.</div>
+  <div class="note warn"><b>Atualização importante — ${ED.ultimaAtualizacao}.</b> ${esc(ED.situacaoProva)} Consulte a <a href="${ED.links.notaPublica}" target="_blank" rel="noopener">nota pública da Prefeitura</a> e acompanhe a publicação do <a href="https://concurso.idecan.org.br/" target="_blank" rel="noopener">edital retificador no IDECAN</a>. Não considere a antiga data de 10/01/2027 como confirmada.</div>
 
   <div class="cols-2">
     <section class="panel">
@@ -355,8 +376,8 @@ function viewEdital() {
       <table class="tbl"><tbody>${ED.ficha.map(f => `<tr><td class="k">${f[0]}</td><td>${esc(f[1])}</td></tr>`).join('')}</tbody></table>
     </section>
     <section class="panel">
-      <div class="panel-head"><h2>Cronograma</h2><span class="xs">Retificação nº 05/2026</span></div>
-      <table class="tbl"><tbody>${ED.cronograma.map(c => `<tr class="${c[0] === '10/01/2027' ? 'hl' : ''}"><td class="k tnum">${c[0]}</td><td>${esc(c[1])}</td></tr>`).join('')}</tbody></table>
+      <div class="panel-head"><h2>Cronograma</h2><span class="xs">Atualizado em ${ED.ultimaAtualizacao}</span></div>
+      <table class="tbl"><tbody>${ED.cronograma.map(c => `<tr><td class="k tnum">${c[0]}</td><td>${esc(c[1])}</td></tr>`).join('')}</tbody></table>
     </section>
   </div>
 
@@ -364,11 +385,11 @@ function viewEdital() {
     <div class="panel-head"><h2>Prova objetiva — nível superior (item 10.1.2)</h2></div>
     <div class="table-wrap"><table class="tbl">
       <thead><tr><th>Área</th><th>Disciplina</th><th class="num">Questões</th><th class="num">Peso</th><th class="num">Máximo</th><th class="hide-sm">Nesta plataforma</th></tr></thead>
-      <tbody>${ED.composicao.map(c => `<tr><td class="muted">${c[0]}</td><td>${c[1]}</td><td class="num">${String(c[2]).padStart(2, '0')}</td><td class="num">${c[3]}</td><td class="num">${c[4]}</td><td class="hide-sm">${c[5] ? (c[0] === 'Conhecimentos Específicos' ? 'Tópicos 01 a 07' : 'Tópico 08') : '<span class="faint">Não incluído</span>'}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="2">Total</td><td class="num">40</td><td class="num"></td><td class="num">60,00</td><td class="hide-sm"></td></tr></tfoot>
+      <tbody>${ED.composicao.map(c => `<tr><td class="muted">${c[0]}</td><td>${c[1]}</td><td class="num">${String(c[2]).padStart(2, '0')}</td><td class="num">${c[3]}</td><td class="num">${c[4]}</td><td class="hide-sm">${c[5] ? (c[0] === 'Conhecimentos Específicos' ? 'Tópicos 01 a 07' : c[1] === 'Língua Portuguesa' ? 'Tópico 09' : c[1] === 'Noções de Informática' ? 'Tópico 10' : 'Tópico 08') : '<span class="faint">Não incluído</span>'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">Total declarado (item 10.2)</td><td class="num">40</td><td class="num"></td><td class="num">60,00</td><td class="hide-sm"></td></tr></tfoot>
     </table></div>
     <div class="panel-body small muted" style="border-top:1px solid var(--color-divider)">
-      * O quadro do edital indica peso "3,00" para História de Campina Grande, mas pontuação máxima de 3,00 para 3 questões — o que corresponde a peso 1,00. A soma das linhas do quadro também resulta em 41 questões, enquanto o item 10.2 fixa 40. São inconsistências do próprio edital; acompanhe eventual retificação.
+      * O quadro do edital indica peso "3,00" para História de Campina Grande, mas pontuação máxima de 3,00 para 3 questões — o que corresponde a peso 1,00. A soma das linhas resulta em 41 questões e 61 pontos, enquanto o item 10.2 declara 40 questões e 60 pontos. O item 10.2.2 ainda determina 1 ponto para cada questão geral. São inconsistências do próprio edital; acompanhe eventual retificação.
     </div>
   </section>
 
@@ -394,7 +415,7 @@ function viewEdital() {
   </section>
 
   <section class="panel" style="margin-top:var(--space-5)">
-    <div class="panel-head"><h2>Conhecimentos específicos — texto do edital</h2><span class="xs">Anexo II · Assistente Social Educacional</span></div>
+    <div class="panel-head"><h2>Conteúdo programático — texto do edital</h2><span class="xs">Anexo II · Assistente Social Educacional</span></div>
     ${ED.conteudo.map((c, i) => `<div class="ed-item"><span class="ed-n">${String(i + 1).padStart(2, '0')}</span><div><p class="ed-text">${esc(c[0])}</p><div class="ed-links">${c[1].map(id => `<a href="#/topico/${id}">${TMAP[id].num} · ${esc(TMAP[id].title)}</a>`).join('')}</div></div></div>`).join('')}
   </section>
 
@@ -409,14 +430,14 @@ function viewEdital() {
 }
 
 /* ================= Tópico ================= */
-let bankFilter = { a: 'all', status: 'all', dif: 'all', disciplina: 'all' };
-let bankAnswers = {};
-let bankReveal = {}; // questões respondidas cujo gabarito já foi aberto
+let bankFilter = { a: 'all', status: 'all', dif: 'all' };
+let bankAnswers = state.bankAnswers || {};
+let bankReveal = state.bankReveal || {}; // questões respondidas cujo gabarito já foi aberto
 const isPending = qid => bankAnswers[qid] !== undefined && !bankReveal[qid];
 
 function viewTopic(t, tabRaw) {
   const [tab, qs] = tabRaw.split('?');
-  if (viewTopic.last !== t.id) { bankFilter = { a: 'all', status: 'all', dif: 'all', disciplina: 'all' }; viewTopic.last = t.id; }
+  if (viewTopic.last !== t.id) { bankFilter = { a: 'all', status: 'all', dif: 'all' }; viewTopic.last = t.id; }
   let jump = null;
   if (qs) { const p = new URLSearchParams(qs); if (p.get('a')) bankFilter = { a: p.get('a'), status: 'all', dif: 'all', disciplina: 'all' }; jump = p.get('s'); try { history.replaceState(null, '', '#/topico/' + t.id + '/' + tab); } catch (e) {} }
   if (jump) setTimeout(() => { const i = t.sections.findIndex(s => s.assunto === jump); const el = document.getElementById('sec-' + i); if (el) el.scrollIntoView({ block: 'start' }); }, 30);
@@ -468,7 +489,7 @@ function filteredBank(t) {
     if (q.t !== t.id) return false;
     if (bankFilter.a !== 'all' && q.a !== bankFilter.a) return false;
     if (bankFilter.dif !== 'all' && String(q.dif) !== bankFilter.dif) return false;
-    if (bankFilter.disciplina !== 'all' && q.disciplina !== bankFilter.disciplina) return false;
+    
     const at = state.attempts[q.id];
     if (bankFilter.status === 'new' && at) return false;
     if (bankFilter.status === 'wrong' && !(at && at.last === false)) return false;
@@ -482,7 +503,6 @@ function viewBank(t) {
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
   const st = topicStats(t.id);
   const all = QS.filter(q => q.t === t.id);
-  const disciplines = [...new Set(all.map(q => q.disciplina).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const dist = [1, 2, 3].map(d => all.filter(q => q.dif === d).length);
   return `
   <div class="bank-sum">
@@ -495,7 +515,6 @@ function viewBank(t) {
   <div class="filters">
     <label class="sr-only" for="f-a">Assunto</label>
     <select class="select" id="f-a" data-filter="a">${opt('all', 'Todos os assuntos', bankFilter.a)}${t.assuntos.map(a => opt(a.id, a.name, bankFilter.a)).join('')}</select>
-    ${disciplines.length ? `<label class="sr-only" for="f-disciplina">Disciplina curricular</label><select class="select" id="f-disciplina" data-filter="disciplina">${opt('all', 'Todas as disciplinas', bankFilter.disciplina)}${disciplines.map(d => opt(d, esc(d), bankFilter.disciplina)).join('')}</select>` : ''}
     <label class="sr-only" for="f-dif">Dificuldade</label>
     <select class="select" id="f-dif" data-filter="dif">${opt('all', 'Qualquer dificuldade', bankFilter.dif)}${opt('1', 'Fácil', bankFilter.dif)}${opt('2', 'Média', bankFilter.dif)}${opt('3', 'Difícil', bankFilter.dif)}</select>
     <label class="sr-only" for="f-status">Situação</label>
@@ -522,7 +541,7 @@ function qMeta(q, num) {
   const at = state.attempts[q.id];
   return `<div class="q-meta">
     ${num !== undefined ? `<span class="q-num">Questão ${String(num).padStart(2, '0')}</span>` : ''}
-    ${parseRoute()[0] === 'questoes' ? `<span class="faint tnum">${TMAP[q.t].num}</span>` : ''}<span>${esc(ANAME[q.t + ':' + q.a])}</span>${q.disciplina ? `<span class="sep">·</span><span class="q-discipline">${esc(q.disciplina)}</span>` : ''}<span class="sep">·</span><span>${difLabel(q.dif)}</span>
+    ${parseRoute()[0] === 'questoes' ? `<span class="faint tnum">${TMAP[q.t].num}</span>` : ''}<span>${esc(ANAME[q.t + ':' + q.a])}</span><span class="sep">·</span><span>${difLabel(q.dif)}</span>
     ${isPending(q.id) ? '<span class="right tag primary">Respondida</span>' : at ? `<span class="right tag ${at.last ? 'ok' : 'bad'}">${at.ok}/${at.n} acertos</span>` : ''}
   </div>`;
 }
@@ -576,11 +595,11 @@ function qCard(q, num) {
 
 
 /* ===== Resolver questões (prática livre, separada do simulado) ===== */
-const QZ_BLANK = () => ({ t: 'all', a: 'all', dif: 'all', disciplina: 'all', status: 'all', fmt: 'all', busca: '' });
+const QZ_BLANK = () => ({ t: 'all', a: 'all', dif: 'all', status: 'all', fmt: 'all', busca: '' });
 let qz = QZ_BLANK();
 let qzOpt = { modo: 'lista', ordem: 'edital' };
 let qzIdx = 0, qzPage = 0, qzRand = {}, qzOpen = false;
-const qzActive = () => ['t', 'a', 'dif', 'disciplina', 'status', 'fmt'].filter(k => qz[k] !== 'all').length + (qz.busca.trim() ? 1 : 0);
+const qzActive = () => ['t', 'a', 'dif', 'status', 'fmt'].filter(k => qz[k] !== 'all').length + (qz.busca.trim() ? 1 : 0);
 const QZ_STEP = 20;
 let qzShown = QZ_STEP;
 const TORDER = Object.fromEntries(TOPICS.map((t, i) => [t.id, i]));
@@ -593,7 +612,6 @@ function qzList() {
     if (qz.t !== 'all' && q.t !== qz.t) return false;
     if (qz.a !== 'all' && q.a !== qz.a) return false;
     if (qz.dif !== 'all' && String(q.dif) !== qz.dif) return false;
-    if (qz.disciplina !== 'all' && q.disciplina !== qz.disciplina) return false;
     if (qz.fmt !== 'all' && qFormat(q) !== qz.fmt) return false;
     const at = state.attempts[q.id];
     if (qz.status === 'new' && at) return false;
@@ -612,14 +630,12 @@ function qzResetPos() { qzIdx = 0; qzPage = 0; qzShown = QZ_STEP; }
 function viewPractice() {
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
   const tSel = qz.t !== 'all' ? TMAP[qz.t] : null;
-  const disciplinePool = QS.filter(q => qz.t === 'all' || q.t === qz.t).map(q => q.disciplina).filter(Boolean);
-  const disciplineOptions = [...new Set(disciplinePool)].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const counts = { af: 0, inc: 0, dir: 0 }; QS.forEach(q => counts[qFormat(q)]++);
   return `
   <div class="page-head">
     <div class="crumb">Prática</div>
     <h1 class="page-title">Resolver questões</h1>
-    <p class="page-lead">Banco completo com ${QS.length} questões comentadas de todos os tópicos do edital. Responda no seu ritmo, sem cronômetro. Ao marcar uma alternativa, a questão fica registrada como respondida e o gabarito só aparece quando você pedir.</p>
+    <p class="page-lead">Banco com ${QS.length} questões comentadas dos tópicos já cadastrados. Português e Informática já têm material e questões iniciais; esses dois blocos seguem em expansão para cobrir melhor o Anexo II. Responda no seu ritmo, sem cronômetro; o gabarito só aparece quando você pedir.</p>
   </div>
   <section class="panel qz-filters ${qzOpen ? 'open' : ''}">
     <div class="panel-body">
@@ -627,7 +643,6 @@ function viewPractice() {
       <div class="qz-grid">
         <div class="fg"><label for="qz-t">Tópico</label><select class="select" id="qz-t" data-qz="t">${opt('all', 'Todos os tópicos', qz.t)}${TOPICS.map(t => opt(t.id, t.num + ' · ' + esc(t.title), qz.t)).join('')}</select></div>
         <div class="fg"><label for="qz-a">Assunto</label><select class="select" id="qz-a" data-qz="a" ${tSel ? '' : 'disabled'}>${opt('all', tSel ? 'Todos os assuntos' : 'Escolha um tópico', qz.a)}${tSel ? tSel.assuntos.map(a => opt(a.id, esc(a.name), qz.a)).join('') : ''}</select></div>
-        <div class="fg"><label for="qz-disciplina">Disciplina curricular</label><select class="select" id="qz-disciplina" data-qz="disciplina">${opt('all', 'Todas as disciplinas', qz.disciplina)}${disciplineOptions.map(d => opt(d, esc(d), qz.disciplina)).join('')}</select></div>
         <div class="fg"><label for="qz-dif">Dificuldade</label><select class="select" id="qz-dif" data-qz="dif">${opt('all', 'Qualquer', qz.dif)}${opt('1', 'Fácil', qz.dif)}${opt('2', 'Média', qz.dif)}${opt('3', 'Difícil', qz.dif)}</select></div>
         <div class="fg"><label for="qz-status">Situação</label><select class="select" id="qz-status" data-qz="status">${opt('all', 'Todas', qz.status)}${opt('new', 'Não resolvidas', qz.status)}${opt('wrong', 'Errei na última', qz.status)}${opt('right', 'Acertei na última', qz.status)}</select></div>
         <div class="fg"><label for="qz-fmt">Formato</label><select class="select" id="qz-fmt" data-qz="fmt">${opt('all', 'Todos', qz.fmt)}${opt('dir', 'Direta (' + counts.dir + ')', qz.fmt)}${opt('af', 'Afirmativas I a IV (' + counts.af + ')', qz.fmt)}${opt('inc', 'Incorreta / exceto (' + counts.inc + ')', qz.fmt)}</select></div>
@@ -722,11 +737,11 @@ function assuntoTable(topics, showTopicRows) {
 }
 
 /* ================= Simulador: configuração ================= */
-const ESPEC = TOPICS.filter(t => t.id !== 'gerais').map(t => t.id);
+const ESPEC = TOPICS.filter(t => !GENERAIS.has(t.id)).map(t => t.id);
 function selFor(ids) { return Object.fromEntries(TOPICS.flatMap(t => t.assuntos.map(a => [t.id + ':' + a.id, ids.includes(t.id)]))); }
 const PRESETS = {
-  prova: { label: 'Formato da prova', desc: '20 questões de conhecimentos específicos · 90 min · gabarito ao final', n: 20, ids: ESPEC, mode: 'prova' },
-  longo: { label: 'Simulado longo', desc: '40 questões de todo o conteúdo · 3 h · gabarito ao final', n: 40, ids: TOPICS.map(t => t.id), mode: 'prova' },
+  prova: { label: 'Treino de específicos', desc: '20 questões específicas · 90 min · gabarito ao final', n: 20, ids: ESPEC, mode: 'prova' },
+  longo: { label: 'Treino amplo do banco', desc: 'Até 40 questões dos assuntos já cadastrados · 3 h · gabarito ao final', n: 40, ids: TOPICS.map(t => t.id), mode: 'prova' },
   livre: { label: 'Personalizado', desc: 'Escolha assuntos, quantidade, tempo e modo de correção', n: 10, ids: TOPICS.map(t => t.id), mode: 'treino' }
 };
 let cfg = { preset: 'prova', sel: selFor(ESPEC), n: 20, tempoAuto: true, minutos: 90, mode: 'prova', prior: 'mix' };
@@ -740,7 +755,7 @@ function viewConfig() {
   <div class="page-head">
     <div class="crumb">Prática</div>
     <h1 class="page-title">Simulador de prova</h1>
-    <p class="page-lead">Questões de múltipla escolha com quatro alternativas, como na prova da IDECAN. O tempo automático segue o ritmo da prova real: 3 horas para 40 questões (4,5 minutos por questão).</p>
+    <p class="page-lead">Os treinos usam questões de múltipla escolha com quatro alternativas. Atenção: o quadro de nível superior do edital apresenta divergência entre a soma das disciplinas e o total declarado; até publicação de retificação esclarecedora, estes simulados são ferramentas de treino, não uma reprodução fiel da prova.</p>
   </div>
   ${banner}
   <div class="presets" role="radiogroup" aria-label="Tipo de simulado">
@@ -821,7 +836,7 @@ function updateConfigSummary() {
 }
 
 /* ================= Simulador: execução ================= */
-let exam = null;
+let exam = state.activeExam || null;
 let timerId = null;
 
 function pickQuestions(pool, n, prior) {
@@ -836,6 +851,7 @@ function startExam(qids, opts) {
   const total = opts.tempoAuto ? qids.length * SEC_PER_Q : opts.minutos * 60;
   exam = { id: 's' + Date.now(), qs: qids, answers: {}, flags: {}, idx: 0, mode: opts.mode, preset: opts.preset || 'livre', total, remaining: total, paused: false, finished: false, checked: {} };
   cuts = {};
+  save();
   runTimer();
   location.hash = '#/simulado/prova';
   if (parseRoute()[1] === 'prova') router();
@@ -848,6 +864,7 @@ function runTimer() {
     exam.remaining -= 1;
     updateTimerEl();
     if (exam.remaining <= 0) { exam.remaining = 0; finishExam(true); }
+    else if (exam.remaining % 15 === 0) save();
   }, 1000);
 }
 
@@ -931,50 +948,35 @@ async function finishExam(auto) {
   e.qs.forEach((qid, i) => {
     const q = QMAP[qid]; const k = q.t + ':' + q.a; por[k] = por[k] || { ok: 0, n: 0 };
     por[k].n++; ptsMax += peso(q);
-    if (q.t !== 'gerais') espN++;
+    if (!isGeneral(q)) espN++;
     const ans = e.answers[i];
     if (ans === undefined) { brancos++; return; }
     const ok = ans === q.c;
-    if (ok) { acertos++; por[k].ok++; pts += peso(q); if (q.t !== 'gerais') espOk++; } else erros++;
+    if (ok) { acertos++; por[k].ok++; pts += peso(q); if (!isGeneral(q)) espOk++; } else erros++;
     recordAttempt(qid, ok);
   });
   const rec = { id: e.id, date: Date.now(), n: e.qs.length, acertos, erros, brancos, pts, ptsMax, espOk, espN,
     score: pct(acertos, e.qs.length), used: e.total - e.remaining, total: e.total, mode: e.mode, preset: e.preset, por, qs: e.qs, answers: e.answers, auto: !!auto };
   state.sims.push(rec);
   if (state.sims.length > 40) state.sims = state.sims.slice(-40);
-  save();
   exam = null;
+  save();
   if (auto) toast('Tempo esgotado: prova entregue automaticamente.');
   location.hash = '#/simulado/resultado/' + rec.id;
 }
 
 /* ================= Resultado ================= */
 let resultFilter = 'all';
-function verdictHTML(s) {
-  if (!s.espN) return '';
-  const esp = Math.round((s.espOk / s.espN) * 20) * 2; // pontos projetados em 40
-  const need = Math.max(0, 30 - esp);
-  const minOk = esp >= 2;
-  let cls, msg;
-  if (!minOk) { cls = 'bad'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: abaixo do mínimo de 2 pontos exigido pelo edital.`; }
-  else if (need === 0) { cls = 'ok'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: só com eles você já alcançaria os 30 pontos exigidos (desde que faça ao menos 1 ponto em cada disciplina geral).`; }
-  else if (need <= 10) { cls = 'mid'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: faltariam ${need} pontos nos conhecimentos gerais (de 20 possíveis) para chegar a 30.`; }
-  else if (need <= 20) { cls = 'low'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: seriam necessários ${need} dos 20 pontos dos conhecimentos gerais, margem apertada.`; }
-  else { cls = 'bad'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: mesmo acertando todos os conhecimentos gerais, não alcançaria os 30 pontos.`; }
-  return `<div class="proj proj-${cls}">${msg}</div>`;
-}
-
 function viewResult(id) {
   const s = state.sims.find(x => x.id === id);
   if (!s) return `<div class="panel empty"><h3>Resultado não encontrado</h3><p>Ele pode ter sido apagado ao zerar os dados.</p><a class="btn btn-primary" href="#/simulado">Novo simulado</a></div>`;
   const keys = Object.keys(s.por);
-  const proj = s.espN && s.espN < s.n ? Math.round((s.espOk / s.espN) * 20) * 2 : null;
   const items = s.qs.map((qid, i) => ({ q: QMAP[qid], i, ans: s.answers[i] })).filter(x => x.q && (resultFilter === 'all' || (resultFilter === 'wrong' && x.ans !== undefined && x.ans !== x.q.c) || (resultFilter === 'blank' && x.ans === undefined) || (resultFilter === 'right' && x.ans === x.q.c)));
   const wrongIds = s.qs.filter((qid, i) => s.answers[i] !== QMAP[qid].c);
   return `
   <div class="page-head">
     <div class="crumb"><a href="#/simulado">Simulador</a> · Resultado</div>
-    <h1 class="page-title">${s.auto ? 'Tempo esgotado — prova entregue' : 'Prova entregue'}</h1>
+    <h1 class="page-title">${s.auto ? 'Tempo esgotado — treino finalizado' : 'Treino finalizado'}</h1>
     <p class="page-lead">${fmtDate(s.date)} · ${s.n} questões · ${s.mode === 'prova' ? 'gabarito ao final' : 'correção imediata'} · tempo usado ${fmtTime(s.used)} de ${fmtTime(s.total)} (${fmtTime(s.used / s.n)} por questão)</p>
   </div>
   <section class="panel">
@@ -983,11 +985,9 @@ function viewResult(id) {
       <div>
         <table class="tbl"><tbody>
           <tr><td class="k">Acertos / erros / em branco</td><td class="num"><span style="color:var(--color-success)">${s.acertos}</span> / <span style="color:var(--color-error)">${s.erros}</span> / ${s.brancos}</td></tr>
-          <tr><td class="k">Pontuação com os pesos do edital</td><td class="num">${fmtNum(s.pts)} de ${fmtNum(s.ptsMax)} pontos</td></tr>
-          ${proj !== null ? `<tr><td class="k">Projeção em Conhecimentos Específicos</td><td class="num">${proj} de 40 pontos</td></tr>` : ''}
+          <tr><td class="k">Pontuação ponderada do treino</td><td class="num">${fmtNum(s.pts)} de ${fmtNum(s.ptsMax)} pontos</td></tr>
         </tbody></table>
-        ${verdictHTML(s)}
-        <p class="verdict muted">Referência do edital: aprovação com no mínimo 30 dos 60 pontos da prova objetiva, pelo menos 1 ponto em cada disciplina de conhecimentos gerais e 2 pontos em conhecimentos específicos. Conhecimentos específicos valem 2 pontos por questão; os gerais, 1 ponto.</p>
+        <p class="verdict muted">Este resultado acompanha seu desempenho neste treino e não estima aprovação nem reproduz a nota oficial. O quadro de nível superior do edital apresenta divergências na quantidade de questões e na pontuação; consulte a página <a href="#/edital">Edital e prova</a> antes de interpretar a distribuição.</p>
       </div>
     </div>
   </section>
@@ -1454,12 +1454,12 @@ document.addEventListener('click', async ev => {
       if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else if (parseRoute()[0] === 'topico') rerenderKeepScroll(); else { replaceCard(q); qzSumRefresh(); }
       renderNav(parseRoute()); break;
     }
-    case 'bank-reveal': { const q = QMAP[el.dataset.q]; bankReveal[q.id] = true; if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else if (parseRoute()[0] === 'topico') rerenderKeepScroll(); else { replaceCard(q); qzSumRefresh(); } renderNav(parseRoute()); break; }
-    case 'bank-reveal-all': { let k = 0; QS.forEach(q => { if (q.t === el.dataset.t && isPending(q.id)) { bankReveal[q.id] = true; k++; } }); rerenderKeepScroll(); toast(k + (k === 1 ? ' questão corrigida.' : ' questões corrigidas.')); break; }
-    case 'qz-reveal-all': { const list = qzList(); let k = 0; list.forEach(q => { if (bankAnswers[q.id] !== undefined && !bankReveal[q.id]) { bankReveal[q.id] = true; k++; } }); qzRefresh(); renderNav(parseRoute()); toast(k + (k === 1 ? ' questão corrigida.' : ' questões corrigidas.')); break; }
+    case 'bank-reveal': { const q = QMAP[el.dataset.q]; bankReveal[q.id] = true; save(); if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else if (parseRoute()[0] === 'topico') rerenderKeepScroll(); else { replaceCard(q); qzSumRefresh(); } renderNav(parseRoute()); break; }
+    case 'bank-reveal-all': { let k = 0; QS.forEach(q => { if (q.t === el.dataset.t && isPending(q.id)) { bankReveal[q.id] = true; k++; } }); save(); rerenderKeepScroll(); toast(k + (k === 1 ? ' questão corrigida.' : ' questões corrigidas.')); break; }
+    case 'qz-reveal-all': { const list = qzList(); let k = 0; list.forEach(q => { if (bankAnswers[q.id] !== undefined && !bankReveal[q.id]) { bankReveal[q.id] = true; k++; } }); save(); qzRefresh(); renderNav(parseRoute()); toast(k + (k === 1 ? ' questão corrigida.' : ' questões corrigidas.')); break; }
     case 'qz-more': { qzShown += QZ_STEP; const y = window.scrollY; qzRefresh(); window.scrollTo(0, y); break;
     }
-    case 'bank-retry': { delete bankAnswers[el.dataset.q]; delete bankReveal[el.dataset.q]; delete cuts[el.dataset.q]; if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else { replaceCard(QMAP[el.dataset.q]); qzSumRefresh(); } break; }
+    case 'bank-retry': { delete bankAnswers[el.dataset.q]; delete bankReveal[el.dataset.q]; delete cuts[el.dataset.q]; save(); if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else { replaceCard(QMAP[el.dataset.q]); qzSumRefresh(); } break; }
     case 'qz-modo': qzOpt.modo = el.dataset.v; qzResetPos(); rerenderKeepScroll(); break;
     case 'qz-ordem': qzOpt.ordem = el.dataset.v; if (el.dataset.v === 'aleatoria') qzShuffle(); qzResetPos(); rerenderKeepScroll(); if (el.dataset.v === 'aleatoria') toast('Questões embaralhadas.'); break;
     case 'qz-toggle': qzOpen = !qzOpen; rerenderKeepScroll(); break;
@@ -1478,16 +1478,16 @@ document.addEventListener('click', async ev => {
       const pool = poolFromCfg(); if (!pool.length) break;
       startExam(pickQuestions(pool, Math.min(cfg.n, pool.length), cfg.prior).map(q => q.id), cfg); break;
     }
-    case 'exam-answer': { const i = +el.dataset.i; if (isCut(el.dataset.q, i)) toggleCut(el.dataset.q, i); else exam.answers[exam.idx] = i; router(); break; }
-    case 'clear-answer': { delete exam.answers[exam.idx]; router(); break; }
-    case 'check': { exam.checked[exam.idx] = true; router(); break; }
-    case 'flag': { exam.flags[exam.idx] = !exam.flags[exam.idx]; router(); break; }
-    case 'prev': exam.idx = Math.max(0, exam.idx - 1); router(); break;
-    case 'next': exam.idx = Math.min(exam.qs.length - 1, exam.idx + 1); router(); break;
-    case 'jump': exam.idx = +el.dataset.i; router(); break;
-    case 'pause': exam.paused = !exam.paused; router(); break;
+    case 'exam-answer': { const i = +el.dataset.i; if (isCut(el.dataset.q, i)) toggleCut(el.dataset.q, i); else exam.answers[exam.idx] = i; save(); router(); break; }
+    case 'clear-answer': { delete exam.answers[exam.idx]; save(); router(); break; }
+    case 'check': { exam.checked[exam.idx] = true; save(); router(); break; }
+    case 'flag': { exam.flags[exam.idx] = !exam.flags[exam.idx]; save(); router(); break; }
+    case 'prev': exam.idx = Math.max(0, exam.idx - 1); save(); router(); break;
+    case 'next': exam.idx = Math.min(exam.qs.length - 1, exam.idx + 1); save(); router(); break;
+    case 'jump': exam.idx = +el.dataset.i; save(); router(); break;
+    case 'pause': exam.paused = !exam.paused; save(); router(); break;
     case 'finish': finishExam(false); break;
-    case 'abort': { const ok = await modal({ title: 'Desistir do simulado?', body: 'As respostas não serão registradas nas estatísticas.', confirm: 'Desistir', danger: true }); if (ok) { exam = null; clearInterval(timerId); location.hash = '#/simulado'; } break; }
+    case 'abort': { const ok = await modal({ title: 'Desistir do simulado?', body: 'As respostas não serão registradas nas estatísticas.', confirm: 'Desistir', danger: true }); if (ok) { exam = null; clearInterval(timerId); save(); location.hash = '#/simulado'; } break; }
     case 'redo-wrong': { const s = state.sims.find(x => x.id === el.dataset.id); const ids = s.qs.filter((qid, i) => s.answers[i] !== QMAP[qid].c); startExam(shuffle(ids), { tempoAuto: true, mode: 'treino' }); break; }
     case 'sim-errors': { const ids = QS.filter(q => state.attempts[q.id] && state.attempts[q.id].last === false).map(q => q.id); startExam(shuffle(ids), { tempoAuto: true, mode: 'treino' }); break; }
     case 'export': openExport(); break;
@@ -1537,7 +1537,16 @@ function openImport() {
     const rd = new FileReader(); rd.onload = () => { root.querySelector('#imp-code').value = rd.result; }; rd.readAsText(f);
   });
   root.querySelector('#imp-go').addEventListener('click', () => {
-    try { importCode(root.querySelector('#imp-code').value.trim()); root.innerHTML = ''; bankAnswers = {}; bankReveal = {}; router(); toast('Progresso importado.'); }
+    try {
+      const previous = localStorage.getItem(STORAGE_KEY);
+      if (previous) localStorage.setItem(STORAGE_KEY + '-backup', previous);
+      importCode(root.querySelector('#imp-code').value.trim());
+      bankAnswers = state.bankAnswers || {}; bankReveal = state.bankReveal || {}; exam = state.activeExam || null;
+      clearInterval(timerId);
+      root.innerHTML = '';
+      if (exam && !exam.finished) { location.hash = '#/simulado/prova'; runTimer(); }
+      save(); router(); toast('Progresso importado.');
+    }
     catch (e) { root.querySelector('#imp-err').textContent = 'Código inválido. Verifique se copiou o texto completo.'; }
   });
 }
@@ -1566,7 +1575,7 @@ document.addEventListener('change', ev => {
   const f = ev.target.dataset.filter;
   if (f) { bankFilter[f] = ev.target.value; rerenderKeepScroll(); return; }
   const z = ev.target.dataset.qz;
-  if (z) { qz[z] = ev.target.value; if (z === 't') { qz.a = 'all'; qz.disciplina = 'all'; } qzResetPos(); rerenderKeepScroll(); return; }
+  if (z) { qz[z] = ev.target.value; if (z === 't') { qz.a = 'all'; } qzResetPos(); rerenderKeepScroll(); return; }
   if (ev.target.dataset.cfgKey) { cfg.sel[ev.target.dataset.cfgKey] = ev.target.checked; rerenderKeepScroll(); return; }
   if (ev.target.dataset.cfgTopic) { const t = TMAP[ev.target.dataset.cfgTopic]; t.assuntos.forEach(a => cfg.sel[t.id + ':' + a.id] = ev.target.checked); rerenderKeepScroll(); return; }
 });
@@ -1592,7 +1601,7 @@ document.addEventListener('keydown', ev => {
   else {
     if (exam.mode === 'treino' && exam.checked[exam.idx]) return;
     const i = 'abcd'.indexOf(ev.key.toLowerCase());
-    if (i >= 0 && ev.key.length === 1) { const qid = exam.qs[exam.idx]; if (isCut(qid, i)) toggleCut(qid, i); else exam.answers[exam.idx] = i; router(); }
+    if (i >= 0 && ev.key.length === 1) { const qid = exam.qs[exam.idx]; if (isCut(qid, i)) toggleCut(qid, i); else exam.answers[exam.idx] = i; save(); router(); }
   }
 });
 
@@ -1623,6 +1632,7 @@ window.addEventListener('beforeunload', ev => {
     ev.returnValue = '';
   }
 });setInterval(() => { renderMast(); icons(); }, 60000);
+if (exam && !exam.finished) { location.hash = '#/simulado/prova'; runTimer(); }
 setTheme(document.documentElement.getAttribute('data-theme'));
 router();
 })();
