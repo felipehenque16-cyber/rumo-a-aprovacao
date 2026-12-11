@@ -15,12 +15,17 @@ const SEC_PER_Q = 270; // 3 h para 40 questões = 4,5 min por questão
 const peso = q => (q.t === 'gerais' ? 1 : 2);
 
 /* ================= Estado (em memória, com exportação/importação) ================= */
-function blankState() { return { attempts: {}, sims: [], read: {}, sessions: [], agenda: [], metaHoras: 12 }; }
+function blankState() { return { attempts: {}, sims: [], read: {}, sessions: [], agenda: [], metaHoras: 12, bankAnswers: {}, bankReveal: {}, activeExam: null }; }
 const STORAGE_KEY = 'caderno-ss-pmcg-2026-v1';
 let state = blankState();
 let dirty = false;
-function save() { dirty = true; if (typeof onSave === 'function') onSave(); }
-function exportCode() { return JSON.stringify({ app: 'caderno-ss', v: 3, at: Date.now(), data: { attempts: state.attempts, sims: state.sims, read: state.read, sessions: state.sessions, agenda: state.agenda, metaHoras: state.metaHoras } }); }
+function save() {
+  dirty = true;
+  if (typeof bankAnswers !== 'undefined') { state.bankAnswers = bankAnswers; state.bankReveal = bankReveal; }
+  if (typeof exam !== 'undefined') state.activeExam = exam && !exam.finished ? Object.assign({}, exam, { savedAt: Date.now() }) : null;
+  if (typeof onSave === 'function') onSave();
+}
+function exportCode() { return JSON.stringify({ app: 'caderno-ss', v: 4, at: Date.now(), data: { attempts: state.attempts, sims: state.sims, read: state.read, sessions: state.sessions, agenda: state.agenda, metaHoras: state.metaHoras, bankAnswers, bankReveal, activeExam: exam && !exam.finished ? Object.assign({}, exam, { savedAt: Date.now() }) : null } }); }
 function importCode(txt) {
   const obj = JSON.parse(txt);
   const d = obj && obj.data ? obj.data : obj;
@@ -30,7 +35,15 @@ function importCode(txt) {
   state = Object.assign(blankState(), { attempts, sims: (d.sims || []).filter(s => s.qs && s.qs.every(valid)), read: d.read || {},
     sessions: Array.isArray(d.sessions) ? d.sessions.filter(x => x && x.start && x.dur > 0) : [],
     agenda: Array.isArray(d.agenda) ? d.agenda.filter(x => x && x.dia >= 0 && x.dia <= 6 && x.hora) : [],
-    metaHoras: d.metaHoras >= 1 && d.metaHoras <= 80 ? d.metaHoras : 12 });
+    metaHoras: d.metaHoras >= 1 && d.metaHoras <= 80 ? d.metaHoras : 12,
+    bankAnswers: Object.fromEntries(Object.entries(d.bankAnswers || {}).filter(([id, v]) => valid(id) && Number.isInteger(v) && v >= 0 && v <= 3)),
+    bankReveal: Object.fromEntries(Object.entries(d.bankReveal || {}).filter(([id, v]) => valid(id) && v === true)),
+    activeExam: (() => {
+      const e = d.activeExam;
+      if (!e || !Array.isArray(e.qs) || !e.qs.length || !e.qs.every(valid) || !Number.isInteger(e.idx) || e.idx < 0 || e.idx >= e.qs.length || !Number.isFinite(e.remaining) || e.remaining <= 0) return null;
+      const elapsed = e.savedAt ? Math.max(0, (Date.now() - e.savedAt) / 1000) : 0;
+      return Object.assign({}, e, { remaining: Math.max(0, e.remaining - elapsed), answers: e.answers || {}, flags: e.flags || {}, checked: e.checked || {} });
+    })() });
   dirty = false;
   try { localStorage.setItem(STORAGE_KEY, exportCode()); } catch (e) {}
 }
@@ -414,8 +427,8 @@ function viewEdital() {
 
 /* ================= Tópico ================= */
 let bankFilter = { a: 'all', status: 'all', dif: 'all', disciplina: 'all' };
-let bankAnswers = {};
-let bankReveal = {}; // questões respondidas cujo gabarito já foi aberto
+let bankAnswers = state.bankAnswers || {};
+let bankReveal = state.bankReveal || {}; // questões respondidas cujo gabarito já foi aberto
 const isPending = qid => bankAnswers[qid] !== undefined && !bankReveal[qid];
 
 function viewTopic(t, tabRaw) {
@@ -825,7 +838,7 @@ function updateConfigSummary() {
 }
 
 /* ================= Simulador: execução ================= */
-let exam = null;
+let exam = state.activeExam || null;
 let timerId = null;
 
 function pickQuestions(pool, n, prior) {
@@ -840,6 +853,7 @@ function startExam(qids, opts) {
   const total = opts.tempoAuto ? qids.length * SEC_PER_Q : opts.minutos * 60;
   exam = { id: 's' + Date.now(), qs: qids, answers: {}, flags: {}, idx: 0, mode: opts.mode, preset: opts.preset || 'livre', total, remaining: total, paused: false, finished: false, checked: {} };
   cuts = {};
+  save();
   runTimer();
   location.hash = '#/simulado/prova';
   if (parseRoute()[1] === 'prova') router();
@@ -852,6 +866,7 @@ function runTimer() {
     exam.remaining -= 1;
     updateTimerEl();
     if (exam.remaining <= 0) { exam.remaining = 0; finishExam(true); }
+    else if (exam.remaining % 15 === 0) save();
   }, 1000);
 }
 
@@ -946,8 +961,8 @@ async function finishExam(auto) {
     score: pct(acertos, e.qs.length), used: e.total - e.remaining, total: e.total, mode: e.mode, preset: e.preset, por, qs: e.qs, answers: e.answers, auto: !!auto };
   state.sims.push(rec);
   if (state.sims.length > 40) state.sims = state.sims.slice(-40);
-  save();
   exam = null;
+  save();
   if (auto) toast('Tempo esgotado: prova entregue automaticamente.');
   location.hash = '#/simulado/resultado/' + rec.id;
 }
@@ -1458,12 +1473,12 @@ document.addEventListener('click', async ev => {
       if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else if (parseRoute()[0] === 'topico') rerenderKeepScroll(); else { replaceCard(q); qzSumRefresh(); }
       renderNav(parseRoute()); break;
     }
-    case 'bank-reveal': { const q = QMAP[el.dataset.q]; bankReveal[q.id] = true; if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else if (parseRoute()[0] === 'topico') rerenderKeepScroll(); else { replaceCard(q); qzSumRefresh(); } renderNav(parseRoute()); break; }
-    case 'bank-reveal-all': { let k = 0; QS.forEach(q => { if (q.t === el.dataset.t && isPending(q.id)) { bankReveal[q.id] = true; k++; } }); rerenderKeepScroll(); toast(k + (k === 1 ? ' questão corrigida.' : ' questões corrigidas.')); break; }
-    case 'qz-reveal-all': { const list = qzList(); let k = 0; list.forEach(q => { if (bankAnswers[q.id] !== undefined && !bankReveal[q.id]) { bankReveal[q.id] = true; k++; } }); qzRefresh(); renderNav(parseRoute()); toast(k + (k === 1 ? ' questão corrigida.' : ' questões corrigidas.')); break; }
+    case 'bank-reveal': { const q = QMAP[el.dataset.q]; bankReveal[q.id] = true; save(); if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else if (parseRoute()[0] === 'topico') rerenderKeepScroll(); else { replaceCard(q); qzSumRefresh(); } renderNav(parseRoute()); break; }
+    case 'bank-reveal-all': { let k = 0; QS.forEach(q => { if (q.t === el.dataset.t && isPending(q.id)) { bankReveal[q.id] = true; k++; } }); save(); rerenderKeepScroll(); toast(k + (k === 1 ? ' questão corrigida.' : ' questões corrigidas.')); break; }
+    case 'qz-reveal-all': { const list = qzList(); let k = 0; list.forEach(q => { if (bankAnswers[q.id] !== undefined && !bankReveal[q.id]) { bankReveal[q.id] = true; k++; } }); save(); qzRefresh(); renderNav(parseRoute()); toast(k + (k === 1 ? ' questão corrigida.' : ' questões corrigidas.')); break; }
     case 'qz-more': { qzShown += QZ_STEP; const y = window.scrollY; qzRefresh(); window.scrollTo(0, y); break;
     }
-    case 'bank-retry': { delete bankAnswers[el.dataset.q]; delete bankReveal[el.dataset.q]; delete cuts[el.dataset.q]; if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else { replaceCard(QMAP[el.dataset.q]); qzSumRefresh(); } break; }
+    case 'bank-retry': { delete bankAnswers[el.dataset.q]; delete bankReveal[el.dataset.q]; delete cuts[el.dataset.q]; save(); if (parseRoute()[0] === 'questoes' && qzOpt.modo === 'uma') qzRefresh(); else { replaceCard(QMAP[el.dataset.q]); qzSumRefresh(); } break; }
     case 'qz-modo': qzOpt.modo = el.dataset.v; qzResetPos(); rerenderKeepScroll(); break;
     case 'qz-ordem': qzOpt.ordem = el.dataset.v; if (el.dataset.v === 'aleatoria') qzShuffle(); qzResetPos(); rerenderKeepScroll(); if (el.dataset.v === 'aleatoria') toast('Questões embaralhadas.'); break;
     case 'qz-toggle': qzOpen = !qzOpen; rerenderKeepScroll(); break;
@@ -1482,14 +1497,14 @@ document.addEventListener('click', async ev => {
       const pool = poolFromCfg(); if (!pool.length) break;
       startExam(pickQuestions(pool, Math.min(cfg.n, pool.length), cfg.prior).map(q => q.id), cfg); break;
     }
-    case 'exam-answer': { const i = +el.dataset.i; if (isCut(el.dataset.q, i)) toggleCut(el.dataset.q, i); else exam.answers[exam.idx] = i; router(); break; }
-    case 'clear-answer': { delete exam.answers[exam.idx]; router(); break; }
-    case 'check': { exam.checked[exam.idx] = true; router(); break; }
-    case 'flag': { exam.flags[exam.idx] = !exam.flags[exam.idx]; router(); break; }
-    case 'prev': exam.idx = Math.max(0, exam.idx - 1); router(); break;
-    case 'next': exam.idx = Math.min(exam.qs.length - 1, exam.idx + 1); router(); break;
-    case 'jump': exam.idx = +el.dataset.i; router(); break;
-    case 'pause': exam.paused = !exam.paused; router(); break;
+    case 'exam-answer': { const i = +el.dataset.i; if (isCut(el.dataset.q, i)) toggleCut(el.dataset.q, i); else exam.answers[exam.idx] = i; save(); router(); break; }
+    case 'clear-answer': { delete exam.answers[exam.idx]; save(); router(); break; }
+    case 'check': { exam.checked[exam.idx] = true; save(); router(); break; }
+    case 'flag': { exam.flags[exam.idx] = !exam.flags[exam.idx]; save(); router(); break; }
+    case 'prev': exam.idx = Math.max(0, exam.idx - 1); save(); router(); break;
+    case 'next': exam.idx = Math.min(exam.qs.length - 1, exam.idx + 1); save(); router(); break;
+    case 'jump': exam.idx = +el.dataset.i; save(); router(); break;
+    case 'pause': exam.paused = !exam.paused; save(); router(); break;
     case 'finish': finishExam(false); break;
     case 'abort': { const ok = await modal({ title: 'Desistir do simulado?', body: 'As respostas não serão registradas nas estatísticas.', confirm: 'Desistir', danger: true }); if (ok) { exam = null; clearInterval(timerId); location.hash = '#/simulado'; } break; }
     case 'redo-wrong': { const s = state.sims.find(x => x.id === el.dataset.id); const ids = s.qs.filter((qid, i) => s.answers[i] !== QMAP[qid].c); startExam(shuffle(ids), { tempoAuto: true, mode: 'treino' }); break; }
@@ -1627,6 +1642,7 @@ window.addEventListener('beforeunload', ev => {
     ev.returnValue = '';
   }
 });setInterval(() => { renderMast(); icons(); }, 60000);
+if (exam && !exam.finished) { location.hash = '#/simulado/prova'; runTimer(); }
 setTheme(document.documentElement.getAttribute('data-theme'));
 router();
 })();
