@@ -38,12 +38,12 @@ function importCode(txt) {
   const validId = id => typeof id === 'string' && /^[a-z0-9_-]{1,64}$/i.test(id);
   const validTopic = t => t === '' || (typeof t === 'string' && !!TMAP[t]);
   const validSubject = (t, a) => a === '' || (validTopic(t) && !!ANAME[t + ':' + a]);
-  const validClock = h => typeof h === 'string' && /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(h);
+  const validClock = h => typeof h === 'string' && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(h);
   const safeIndexed = (data, count, booleans) => {
     if (!isObj(data)) return {};
     const out = {};
     Object.entries(data).forEach(([k, v]) => { const i = Number(k);
-      if (/^(0|[1-9]\\d*)$/.test(k) && Number.isInteger(i) && i >= 0 && i < count &&
+      if (/^(0|[1-9][0-9]*)$/.test(k) && Number.isInteger(i) && i >= 0 && i < count &&
           (booleans ? typeof v === 'boolean' : Number.isInteger(v) && v >= 0 && v <= 3)) out[i] = v;
     });
     return out;
@@ -1509,6 +1509,7 @@ function openImport() {
     </div>`);
   root.querySelector('#imp-file').addEventListener('change', ev => {
     const f = ev.target.files[0]; if (!f) return;
+    if (f.size > 2000000 || (f.type && f.type !== 'application/json') || !f.name.toLowerCase().endsWith('.json')) { root.querySelector('#imp-err').textContent = 'Use um arquivo JSON válido de até 2 MB.'; ev.target.value = ''; return; }
     const rd = new FileReader(); rd.onload = () => { root.querySelector('#imp-code').value = rd.result; }; rd.readAsText(f);
   });
   root.querySelector('#imp-go').addEventListener('click', () => {
