@@ -12,7 +12,9 @@ TOPICS.forEach(t => t.assuntos.forEach(a => { ANAME[t.id + ':' + a.id] = a.name;
 const LETTERS = ['A', 'B', 'C', 'D'];
 const EXAM_DATE = ED.prova ? new Date(ED.prova) : null;
 const SEC_PER_Q = 270; // 3 h para 40 questões = 4,5 min por questão
-const peso = q => (q.t === 'gerais' ? 1 : 2);
+const GENERAIS = new Set(['gerais', 'port', 'info']);
+const isGeneral = q => GENERAIS.has(q.t);
+const peso = q => (isGeneral(q) ? 1 : 2);
 
 /* ================= Estado (em memória, com exportação/importação) ================= */
 function blankState() { return { attempts: {}, sims: [], read: {}, sessions: [], agenda: [], metaHoras: 12, bankAnswers: {}, bankReveal: {}, activeExam: null }; }
@@ -302,8 +304,9 @@ function viewHome() {
         <table class="tbl">
           <thead><tr><th>Disciplina</th><th class="num">Quest.</th><th class="num">Pontos</th></tr></thead>
           <tbody>${ED.composicao.map(c => `<tr><td>${c[1]}${c[5] ? '' : ' <span class="xs faint">(fora do escopo)</span>'}</td><td class="num">${c[2]}</td><td class="num">${c[4]}</td></tr>`).join('')}</tbody>
-          <tfoot><tr><td>Total</td><td class="num">40</td><td class="num">60,00</td></tr></tfoot>
+          <tfoot><tr><td>Soma das linhas</td><td class="num">${ED.composicao.reduce((n, c) => n + Number(c[2] || 0), 0)}</td><td class="num">${ED.composicao.reduce((n, c) => n + Number(String(c[4]).replace(',', '.')), 0).toFixed(2).replace('.', ',')}</td></tr></tfoot>
         </table>
+        <p class="small note warn" style="margin-top:var(--space-3)"><b>Divergência no edital:</b> o quadro de nível superior soma 41 questões e 61 pontos pelas linhas listadas, mas declara total de 40 questões e 60 pontos. O item 10.2.2 também estabelece 1 ponto para questões gerais, enquanto a linha de História indica peso 3,00. Até esclarecimento oficial, os simulados desta plataforma não representam fielmente a distribuição da prova.</p>
       </section>
 
       <section class="panel">
@@ -427,14 +430,14 @@ function viewEdital() {
 }
 
 /* ================= Tópico ================= */
-let bankFilter = { a: 'all', status: 'all', dif: 'all', disciplina: 'all' };
+let bankFilter = { a: 'all', status: 'all', dif: 'all' };
 let bankAnswers = state.bankAnswers || {};
 let bankReveal = state.bankReveal || {}; // questões respondidas cujo gabarito já foi aberto
 const isPending = qid => bankAnswers[qid] !== undefined && !bankReveal[qid];
 
 function viewTopic(t, tabRaw) {
   const [tab, qs] = tabRaw.split('?');
-  if (viewTopic.last !== t.id) { bankFilter = { a: 'all', status: 'all', dif: 'all', disciplina: 'all' }; viewTopic.last = t.id; }
+  if (viewTopic.last !== t.id) { bankFilter = { a: 'all', status: 'all', dif: 'all' }; viewTopic.last = t.id; }
   let jump = null;
   if (qs) { const p = new URLSearchParams(qs); if (p.get('a')) bankFilter = { a: p.get('a'), status: 'all', dif: 'all', disciplina: 'all' }; jump = p.get('s'); try { history.replaceState(null, '', '#/topico/' + t.id + '/' + tab); } catch (e) {} }
   if (jump) setTimeout(() => { const i = t.sections.findIndex(s => s.assunto === jump); const el = document.getElementById('sec-' + i); if (el) el.scrollIntoView({ block: 'start' }); }, 30);
@@ -734,7 +737,7 @@ function assuntoTable(topics, showTopicRows) {
 }
 
 /* ================= Simulador: configuração ================= */
-const ESPEC = TOPICS.filter(t => t.id !== 'gerais').map(t => t.id);
+const ESPEC = TOPICS.filter(t => !GENERAIS.has(t.id)).map(t => t.id);
 function selFor(ids) { return Object.fromEntries(TOPICS.flatMap(t => t.assuntos.map(a => [t.id + ':' + a.id, ids.includes(t.id)]))); }
 const PRESETS = {
   prova: { label: 'Treino de específicos', desc: '20 questões específicas · 90 min · gabarito ao final', n: 20, ids: ESPEC, mode: 'prova' },
@@ -945,11 +948,11 @@ async function finishExam(auto) {
   e.qs.forEach((qid, i) => {
     const q = QMAP[qid]; const k = q.t + ':' + q.a; por[k] = por[k] || { ok: 0, n: 0 };
     por[k].n++; ptsMax += peso(q);
-    if (q.t !== 'gerais') espN++;
+    if (!isGeneral(q)) espN++;
     const ans = e.answers[i];
     if (ans === undefined) { brancos++; return; }
     const ok = ans === q.c;
-    if (ok) { acertos++; por[k].ok++; pts += peso(q); if (q.t !== 'gerais') espOk++; } else erros++;
+    if (ok) { acertos++; por[k].ok++; pts += peso(q); if (!isGeneral(q)) espOk++; } else erros++;
     recordAttempt(qid, ok);
   });
   const rec = { id: e.id, date: Date.now(), n: e.qs.length, acertos, erros, brancos, pts, ptsMax, espOk, espN,
@@ -1589,7 +1592,7 @@ document.addEventListener('change', ev => {
   const f = ev.target.dataset.filter;
   if (f) { bankFilter[f] = ev.target.value; rerenderKeepScroll(); return; }
   const z = ev.target.dataset.qz;
-  if (z) { qz[z] = ev.target.value; if (z === 't') { qz.a = 'all'; qz.disciplina = 'all'; } qzResetPos(); rerenderKeepScroll(); return; }
+  if (z) { qz[z] = ev.target.value; if (z === 't') { qz.a = 'all'; } qzResetPos(); rerenderKeepScroll(); return; }
   if (ev.target.dataset.cfgKey) { cfg.sel[ev.target.dataset.cfgKey] = ev.target.checked; rerenderKeepScroll(); return; }
   if (ev.target.dataset.cfgTopic) { const t = TMAP[ev.target.dataset.cfgTopic]; t.assuntos.forEach(a => cfg.sel[t.id + ':' + a.id] = ev.target.checked); rerenderKeepScroll(); return; }
 });
