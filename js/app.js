@@ -45,7 +45,7 @@ function importCode(txt) {
       return Object.assign({}, e, { remaining: Math.max(0, e.remaining - elapsed), answers: e.answers || {}, flags: e.flags || {}, checked: e.checked || {} });
     })() });
   dirty = false;
-  try { localStorage.setItem(STORAGE_KEY, exportCode()); } catch (e) {}
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ app: 'caderno-ss', v: 4, at: Date.now(), data: state })); } catch (e) {}
 }
 try {
   const saved = localStorage.getItem(STORAGE_KEY);
@@ -1557,7 +1557,14 @@ function openImport() {
     const rd = new FileReader(); rd.onload = () => { root.querySelector('#imp-code').value = rd.result; }; rd.readAsText(f);
   });
   root.querySelector('#imp-go').addEventListener('click', () => {
-    try { importCode(root.querySelector('#imp-code').value.trim()); root.innerHTML = ''; bankAnswers = {}; bankReveal = {}; router(); toast('Progresso importado.'); }
+    try {
+      importCode(root.querySelector('#imp-code').value.trim());
+      bankAnswers = state.bankAnswers || {}; bankReveal = state.bankReveal || {}; exam = state.activeExam || null;
+      clearInterval(timerId);
+      root.innerHTML = '';
+      if (exam && !exam.finished) { location.hash = '#/simulado/prova'; runTimer(); }
+      save(); router(); toast('Progresso importado.');
+    }
     catch (e) { root.querySelector('#imp-err').textContent = 'Código inválido. Verifique se copiou o texto completo.'; }
   });
 }
