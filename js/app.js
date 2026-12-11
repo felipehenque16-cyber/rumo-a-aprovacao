@@ -97,6 +97,66 @@ function modal({ title, body, confirm = 'Confirmar', cancel = 'Cancelar', danger
   });
 }
 
+
+/* ================= Jogos de fixação ================= */
+let gameConfig = { topic: 'all', count: 10 };
+let game = null;
+function gamePool(mode) {
+  return QS.filter(q => (gameConfig.topic === 'all' || q.t === gameConfig.topic) &&
+    (mode !== 'wrong' || (state.attempts[q.id] && state.attempts[q.id].last === false)));
+}
+function startGame(mode) {
+  const pool = gamePool(mode);
+  if (!pool.length) { toast(mode === 'wrong' ? 'Você ainda não tem questões erradas para revisar.' : 'Não há questões disponíveis neste filtro.'); return; }
+  game = { mode: mode, items: shuffle(pool).slice(0, Math.min(gameConfig.count, pool.length)).map(q => ({ id: q.id, statementIndex: mode === 'tf' ? Math.floor(Math.random() * 4) : null })), idx: 0, score: 0, streak: 0, bestStreak: 0, answers: [], finished: false };
+  router();
+}
+function viewGames() {
+  if (!game) {
+    const wrong = QS.filter(q => state.attempts[q.id] && state.attempts[q.id].last === false).length;
+    return '<div class="page-head"><div class="crumb">Prática · Aprendizagem ativa</div><h1 class="page-title">Jogos de fixação</h1><p class="page-lead">Aprenda praticando. Receba comentários na hora, some pontos e acompanhe sua sequência de acertos. Os jogos usam o banco de questões do edital e atualizam seu desempenho.</p></div>' +
+    '<section class="panel game-setup"><div class="panel-head"><h2>Personalize sua rodada</h2><span class="xs muted">' + QS.length + ' questões disponíveis</span></div><div class="panel-body game-filters">' +
+    '<div class="fg"><label for="game-topic">Conteúdo</label><select class="select" id="game-topic"><option value="all">Todos os tópicos</option>' + TOPICS.map(t => '<option value="' + t.id + '"' + (gameConfig.topic === t.id ? ' selected' : '') + '>' + t.num + ' · ' + esc(t.title) + '</option>').join('') + '</select></div>' +
+    '<div class="fg"><label for="game-count">Questões por rodada</label><select class="select" id="game-count">' + [5,10,15,20].map(n => '<option value="' + n + '"' + (gameConfig.count === n ? ' selected' : '') + '>' + n + ' questões</option>').join('') + '</select></div></div></section>' +
+    '<div class="game-grid">' +
+    '<article class="game-tile"><div class="game-icon"><i data-lucide="zap"></i></div><span class="game-kicker">Múltipla escolha</span><h2>Quiz de fixação</h2><p>Responda às questões e descubra na hora se acertou. Cada acerto aumenta sua sequência.</p><button class="btn btn-primary" data-action="game-start" data-mode="quiz">Começar quiz <i data-lucide="arrow-right"></i></button></article>' +
+    '<article class="game-tile"><div class="game-icon"><i data-lucide="check-circle-2"></i></div><span class="game-kicker">Leitura atenta</span><h2>Verdadeiro ou falso</h2><p>Analise uma alternativa por vez e decida se ela responde corretamente ao enunciado.</p><button class="btn btn-primary" data-action="game-start" data-mode="tf">Jogar agora <i data-lucide="arrow-right"></i></button></article>' +
+    '<article class="game-tile"><div class="game-icon"><i data-lucide="target"></i></div><span class="game-kicker">Reforço personalizado</span><h2>Desafio dos erros</h2><p>Volte aos assuntos em que você teve dificuldade e tente acertar desta vez.</p><div class="game-tile-meta">' + wrong + (wrong === 1 ? ' questão para revisar' : ' questões para revisar') + '</div><button class="btn ' + (wrong ? 'btn-primary' : '') + '" data-action="game-start" data-mode="wrong" ' + (wrong ? '' : 'disabled') + '>Revisar erros <i data-lucide="arrow-right"></i></button></article></div>' +
+    '<div class="note">As respostas dos jogos também entram no histórico de desempenho e no caderno de erros. Cada rodada embaralha as questões para favorecer a recuperação ativa da memória.</div>';
+  }
+  if (game.finished) {
+    const total = game.items.length, accuracy = pct(game.score, total);
+    const message = accuracy >= 80 ? 'Excelente trabalho. O conteúdo está ficando mais sólido.' : accuracy >= 60 ? 'Bom progresso. Revise os comentários das questões que errou.' : 'Esta rodada mostrou pontos importantes para revisar. Tente novamente depois de estudar os comentários.';
+    return '<div class="page-head"><div class="crumb">Jogos de fixação · Resultado</div><h1 class="page-title">Rodada concluída</h1><p class="page-lead">Você terminou o desafio. Veja seu resultado e escolha como continuar.</p></div>' +
+    '<section class="game-result panel"><div class="game-result-score">' + accuracy + '<small>%</small></div><h2>' + game.score + ' de ' + total + ' acertos</h2><p>' + message + '</p><div class="game-result-stats"><div><b>' + game.bestStreak + '</b><span>Maior sequência</span></div><div><b>' + (total-game.score) + '</b><span>Para revisar</span></div><div><b>' + total + '</b><span>Respondidas</span></div></div><div class="btn-row"><button class="btn btn-primary" data-action="game-restart">Jogar novamente</button><button class="btn" data-action="game-home">Voltar aos jogos</button><a class="btn" href="#/desempenho">Ver desempenho</a></div></section>';
+  }
+  const item = game.items[game.idx], q = QMAP[item.id], answer = game.answers[game.idx], isTF = game.mode === 'tf';
+  const statementCorrect = isTF && item.statementIndex === q.c;
+  const progress = pct(game.idx + (answer ? 1 : 0), game.items.length);
+  let choices = '';
+  if (isTF) {
+    choices = '<div class="game-statement">' + esc(q.o[item.statementIndex]) + '</div><div class="game-binary">' +
+      '<button class="btn ' + (answer && answer.choice === 'true' ? 'selected' : '') + '" data-action="game-answer" data-v="true" ' + (answer ? 'disabled' : '') + '>Verdadeiro</button>' +
+      '<button class="btn ' + (answer && answer.choice === 'false' ? 'selected' : '') + '" data-action="game-answer" data-v="false" ' + (answer ? 'disabled' : '') + '>Falso</button></div>';
+  } else {
+    choices = '<div class="game-options">' + q.o.map((o,i) => {
+      let cls = '';
+      if (answer && i === q.c) cls = ' is-correct';
+      else if (answer && i === answer.choice) cls = ' is-wrong';
+      return '<button class="opt' + cls + '" data-action="game-answer" data-i="' + i + '" ' + (answer ? 'disabled' : '') + '><span class="opt-letter">' + LETTERS[i] + '</span><span>' + esc(o) + '</span></button>';
+    }).join('') + '</div>';
+  }
+  let feedback = '';
+  if (answer && isTF) feedback = '<div class="comment ' + (answer.correct ? 'ok' : 'bad') + '"><div class="comment-head ' + (answer.correct ? 'ok' : 'bad') + '">' + (answer.correct ? 'Boa! Você identificou corretamente.' : 'Não foi dessa vez.') + ' A afirmação é ' + (statementCorrect ? 'verdadeira' : 'falsa') + '.</div><p>' + esc(q.com) + '</p><p class="ref-line">Fundamento: ' + esc(q.ref) + '</p></div>';
+  else if (answer) feedback = commentHTML(q, answer.choice);
+  const modeName = game.mode === 'wrong' ? 'Desafio dos erros' : isTF ? 'Verdadeiro ou falso' : 'Quiz de fixação';
+  return '<div class="page-head game-page-head"><div class="crumb">Jogos de fixação · ' + modeName + '</div><h1 class="page-title">' + (isTF ? 'A alternativa está correta?' : 'Hora de testar o que aprendeu') + '</h1><p class="page-lead">Questão ' + (game.idx+1) + ' de ' + game.items.length + '. ' + (isTF ? 'Julgue a afirmação com atenção ao enunciado.' : 'Escolha a alternativa que responde ao enunciado.') + '</p></div>' +
+    '<div class="game-hud"><div><span>Pontuação</span><b>' + game.score + '</b></div><div><span>Sequência</span><b>' + game.streak + ' <i data-lucide="flame"></i></b></div><div><span>Progresso</span><b>' + (game.idx+1) + '/' + game.items.length + '</b></div></div><div class="game-progress"><span style="width:' + progress + '%"></span></div>' +
+    '<article class="q-card game-question">' + qMeta(q, game.idx+1) + stemHTML(q) + choices + feedback +
+    (answer ? '<div class="game-after"><span class="' + (answer.correct ? 'game-good' : 'game-try') + '">' + (answer.correct ? '＋1 ponto · sequência aumentada' : 'Ponto de revisão registrado') + '</span><button class="btn btn-primary" data-action="game-next">' + (game.idx === game.items.length-1 ? 'Ver resultado' : 'Próxima questão') + ' <i data-lucide="arrow-right"></i></button></div>' : '') +
+    '</article><div class="game-bottom"><button class="btn btn-ghost" data-action="game-home">Sair do jogo</button><span class="xs muted">Seu desempenho é salvo automaticamente.</span></div>';
+}
+
 /* ================= Estatísticas ================= */
 function statsFor(filterFn) {
   let n = 0, ok = 0, seen = 0, total = 0;
@@ -129,6 +189,7 @@ function renderNav(route) {
     <div class="nav-label">Prática</div>
     ${link('#/questoes', 'Resolver questões', r0 === 'questoes', `<span class="nav-prog">${QS.length}</span>`)}
     ${link('#/simulado', 'Simulador de prova', r0 === 'simulado', exam && !exam.finished ? '<span class="nav-tag">em andamento</span>' : '')}
+    ${link('#/jogos', 'Jogos de fixação', r0 === 'jogos', '<span class="nav-tag">novo</span>')}
     ${link('#/desempenho', 'Desempenho', r0 === 'desempenho')}
     ${link('#/erros', 'Caderno de erros', r0 === 'erros', errCount() ? `<span class="nav-prog">${errCount()}</span>` : '')}
     <div class="nav-label">Organização</div>
@@ -151,6 +212,7 @@ function router() {
   if (r[0] === 'topico' && TMAP[r[1]]) c.innerHTML = viewTopic(TMAP[r[1]], r[2] || 'resumo');
   else if (r[0] === 'edital') c.innerHTML = viewEdital();
   else if (r[0] === 'questoes') c.innerHTML = viewPractice(r[1]);
+  else if (r[0] === 'jogos') c.innerHTML = viewGames();
   else if (r[0] === 'simulado' && r[1] === 'prova') c.innerHTML = exam && !exam.finished ? viewExam() : viewConfig();
   else if (r[0] === 'simulado' && r[1] === 'resultado') c.innerHTML = viewResult(r[2]);
   else if (r[0] === 'simulado') c.innerHTML = viewConfig();
@@ -228,6 +290,7 @@ function viewHome() {
       <div class="home-hero-actions">
         <a class="btn btn-primary" href="#/questoes"><i data-lucide="book-open"></i> Começar a estudar</a>
         <a class="btn home-hero-secondary" href="#/edital">Consultar edital <i data-lucide="arrow-up-right"></i></a>
+        <a class="btn home-hero-secondary" href="#/jogos"><i data-lucide="gamepad-2"></i> Jogos de fixação</a>
       </div>
     </div>
     <div class="home-hero-side">
@@ -1437,6 +1500,24 @@ document.addEventListener('click', async ev => {
   }
   const act = el.dataset.action;
   switch (act) {
+    case 'game-start': startGame(el.dataset.mode); break;
+    case 'game-answer': {
+      if (!game || game.finished || game.answers[game.idx]) break;
+      const item = game.items[game.idx], q = QMAP[item.id], isTF = game.mode === 'tf';
+      const choice = isTF ? el.dataset.v : +el.dataset.i;
+      const statementCorrect = isTF && item.statementIndex === q.c;
+      const correct = isTF ? (choice === 'true') === statementCorrect : choice === q.c;
+      game.answers[game.idx] = { choice: choice, correct: correct };
+      if (correct) { game.score++; game.streak++; game.bestStreak = Math.max(game.bestStreak, game.streak); } else game.streak = 0;
+      recordAttempt(q.id, correct); save(); router(); break;
+    }
+    case 'game-next': {
+      if (!game || !game.answers[game.idx]) break;
+      if (game.idx < game.items.length - 1) game.idx++; else game.finished = true;
+      router(); break;
+    }
+    case 'game-restart': if (game) startGame(game.mode); break;
+    case 'game-home': game = null; router(); break;
     case 'goto': { const t = document.getElementById(el.dataset.target); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
     case 'toggle-read': { const k = el.dataset.key; if (state.read[k]) delete state.read[k]; else state.read[k] = Date.now(); save(); rerenderKeepScroll(); toast(state.read[k] ? 'Resumo marcado como lido.' : 'Marcação removida.'); break; }
     case 'cut': {
@@ -1572,6 +1653,8 @@ function replaceCard(q) {
 function rerenderKeepScroll() { const y = window.scrollY; router.first = true; router(); window.scrollTo(0, y); }
 
 document.addEventListener('change', ev => {
+  if (ev.target.id === 'game-topic') { gameConfig.topic = ev.target.value; return; }
+  if (ev.target.id === 'game-count') { gameConfig.count = Math.max(5, Math.min(20, +ev.target.value || 10)); return; }
   const f = ev.target.dataset.filter;
   if (f) { bankFilter[f] = ev.target.value; rerenderKeepScroll(); return; }
   const z = ev.target.dataset.qz;
