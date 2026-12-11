@@ -41,7 +41,7 @@ function importCode(txt) {
     activeExam: (() => {
       const e = d.activeExam;
       if (!e || !Array.isArray(e.qs) || !e.qs.length || !e.qs.every(valid) || !Number.isInteger(e.idx) || e.idx < 0 || e.idx >= e.qs.length || !Number.isFinite(e.remaining) || e.remaining <= 0) return null;
-      const elapsed = e.savedAt ? Math.max(0, (Date.now() - e.savedAt) / 1000) : 0;
+      const elapsed = !e.paused && e.savedAt ? Math.max(0, (Date.now() - e.savedAt) / 1000) : 0;
       return Object.assign({}, e, { remaining: Math.max(0, e.remaining - elapsed), answers: e.answers || {}, flags: e.flags || {}, checked: e.checked || {} });
     })() });
   dirty = false;
@@ -216,6 +216,7 @@ function viewHome() {
   const d = daysLeft();
   const prazo = d === null ? 'A definir' : d > 0 ? d : 0;
   return `
+  <div class="note warn"><b>Concurso com data em atualização.</b> ${esc(ED.situacaoProva)} <a href="${ED.links.notaPublica}" target="_blank" rel="noopener">Consultar nota oficial</a>.</div>
   <section class="home-hero">
     <div class="home-hero-copy">
       <div class="home-eyebrow"><span class="home-eyebrow-dot"></span> SUA JORNADA DE PREPARAÇÃO</div>
@@ -336,7 +337,7 @@ function weakest(k) {
 
 function footerNote() {
   return `<div class="footer-note">
-    Informações do concurso conforme o <a href="${ED.links.edital}" target="_blank" rel="noopener">Edital nº 01/2026 (PMCG/IDECAN)</a> e a <a href="${ED.links.retif5}" target="_blank" rel="noopener">Retificação nº 05/2026</a>; acompanhe novas retificações no site da banca.
+    Informações do concurso conforme o <a href="${ED.links.edital}" target="_blank" rel="noopener">Edital nº 01/2026 (PMCG/IDECAN)</a> e a <a href="${ED.links.retif5}" target="_blank" rel="noopener">Retificação nº 05/2026</a>. A situação atual do cronograma consta na <a href="${ED.links.notaPublica}" target="_blank" rel="noopener">nota pública municipal de 10/12/2026</a>; acompanhe o <a href="https://concurso.idecan.org.br/" target="_blank" rel="noopener">portal oficial do IDECAN</a>.
     As questões foram elaboradas para este material, no formato e no padrão de cobrança da IDECAN; não são reproduções de provas.
     Textos legais conferidos no Planalto: <a href="https://www.planalto.gov.br/ccivil_03/leis/l9394.htm" target="_blank" rel="noopener">LDB</a>,
     <a href="https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2019/lei/L13935.htm" target="_blank" rel="noopener">Lei 13.935/2019</a>,
@@ -1506,7 +1507,7 @@ document.addEventListener('click', async ev => {
     case 'jump': exam.idx = +el.dataset.i; save(); router(); break;
     case 'pause': exam.paused = !exam.paused; save(); router(); break;
     case 'finish': finishExam(false); break;
-    case 'abort': { const ok = await modal({ title: 'Desistir do simulado?', body: 'As respostas não serão registradas nas estatísticas.', confirm: 'Desistir', danger: true }); if (ok) { exam = null; clearInterval(timerId); location.hash = '#/simulado'; } break; }
+    case 'abort': { const ok = await modal({ title: 'Desistir do simulado?', body: 'As respostas não serão registradas nas estatísticas.', confirm: 'Desistir', danger: true }); if (ok) { exam = null; clearInterval(timerId); save(); location.hash = '#/simulado'; } break; }
     case 'redo-wrong': { const s = state.sims.find(x => x.id === el.dataset.id); const ids = s.qs.filter((qid, i) => s.answers[i] !== QMAP[qid].c); startExam(shuffle(ids), { tempoAuto: true, mode: 'treino' }); break; }
     case 'sim-errors': { const ids = QS.filter(q => state.attempts[q.id] && state.attempts[q.id].last === false).map(q => q.id); startExam(shuffle(ids), { tempoAuto: true, mode: 'treino' }); break; }
     case 'export': openExport(); break;
