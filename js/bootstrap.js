@@ -1,0 +1,1 @@
+(function () {\n  'use strict';\n  var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;\n  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');\n})();\n
