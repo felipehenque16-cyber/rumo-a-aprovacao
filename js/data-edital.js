@@ -1,10 +1,11 @@
 /* Dados do concurso — Edital nº 01/2026 (PMCG/IDECAN) e Retificação nº 05/2026 */
 window.EDITAL = {
-  prova: '2027-01-10T14:00:00-03:00',
+  prova: null, // Nova data ainda não publicada em edital retificador.
   links: {
     edital: 'https://campinagrande.pb.gov.br/wp-content/uploads/2026/05/EDITAL-CAMPINA-GRANDE-GERAL_REVISAdo-1.pdf',
     retif5: 'https://dhg1h5j42swfq.cloudfront.net/2026/09/18000959/datas-campina-grande.pdf',
-    decisao: 'https://marcelojose.com.br/2026/06/03/justica-constata-irregularidades-e-manda-prefeitura-de-cg-e-idecan-corrigirem-editais-de-concurso-publico/'
+    decisao: 'https://marcelojose.com.br/2026/06/03/justica-constata-irregularidades-e-manda-prefeitura-de-cg-e-idecan-corrigirem-editais-de-concurso-publico/',
+    notaPublica: 'https://campinagrande.pb.gov.br/nota-publica/'
   },
   ficha: [
     ['Órgão', 'Prefeitura Municipal de Campina Grande/PB — Secretaria Municipal de Educação (SEDUC)'],
@@ -16,8 +17,8 @@ window.EDITAL = {
     ['Jornada', '30 horas semanais'],
     ['Vagas', '25 — 19 ampla concorrência, 3 PcD e 3 pessoas negras (Retificação nº 05/2026)'],
     ['Etapas', 'Prova objetiva (eliminatória e classificatória) e prova de títulos (classificatória)'],
-    ['Prova objetiva', 'Domingo, 10/01/2027, turno da tarde, das 14h às 17h, em Campina Grande — portões abertos às 13h e fechados às 14h; duração de 3 horas'],
-    ['Locais de prova', 'Divulgação prevista para 30/12/2026']
+    ['Prova objetiva', 'Data e horário aguardando publicação do edital retificador, após decisão judicial de 09/12/2026.'],
+    ['Locais de prova', 'Aguardar novo cronograma oficial do IDECAN.']
   ],
   composicao: [
     ['Conhecimentos Gerais', 'Língua Portuguesa', 10, '1,00', '10,00', false],
@@ -48,17 +49,10 @@ window.EDITAL = {
     ['Experiência profissional de nível superior, pública ou privada, na área ou na educação', '0,50 por semestre completo', '4,00'],
     ['Total', '', '10,00']
   ],
+  situacaoProva: 'Aguardando edital retificador com a nova data específica do cargo. A nota pública municipal de 10/12/2026 informa que as provas serão redesignadas para fevereiro de 2027, sem confirmar a data individual do cargo.',
+  ultimaAtualizacao: '10/12/2026',
   cronograma: [
-    ['27/10/2026', 'Resultado definitivo das inscrições (PcD, pessoas negras e atendimento especial)'],
-    ['30/12/2026', 'Divulgação dos locais de prova'],
-    ['10/01/2027', 'Prova objetiva — domingo, tarde (14h às 17h; portões das 13h às 14h)'],
-    ['11/01/2027', 'Gabarito preliminar'],
-    ['12 e 13/01/2027', 'Recursos contra o gabarito preliminar'],
-    ['01/02/2027', 'Gabarito definitivo e resultado preliminar da prova objetiva'],
-    ['24/02/2027', 'Resultado definitivo da prova objetiva'],
-    ['26/02/2027', 'Convocação para a prova de títulos (38 AC, 6 PcD, 38 pessoas negras)'],
-    ['01 a 03/03/2027', 'Envio dos títulos'],
-    ['01/04/2027', 'Resultado definitivo da prova de títulos']
+    ['10/12/2026', 'Nota pública: provas redesignadas por decisão judicial de 09/12/2026. Aguardar edital retificador do IDECAN para confirmar a data, o horário e as demais etapas.']
   ],
   /* Conteúdo programático específico, dividido em itens e associado aos tópicos da plataforma */
   conteudo: [
