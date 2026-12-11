@@ -29,25 +29,75 @@ function save() {
 }
 function exportCode() { return JSON.stringify({ app: 'caderno-ss', v: 4, at: Date.now(), data: { attempts: state.attempts, sims: state.sims, read: state.read, sessions: state.sessions, agenda: state.agenda, metaHoras: state.metaHoras, bankAnswers, bankReveal, activeExam: exam && !exam.finished ? Object.assign({}, exam, { savedAt: Date.now() }) : null } }); }
 function importCode(txt) {
+  if (typeof txt !== 'string' || txt.length > 2000000) throw new Error('tamanho');
   const obj = JSON.parse(txt);
   const d = obj && obj.data ? obj.data : obj;
-  if (!d || typeof d !== 'object' || !d.attempts) throw new Error('formato');
-  const valid = id => !!QMAP[id];
-  const attempts = {}; Object.keys(d.attempts).forEach(k => { if (valid(k)) attempts[k] = d.attempts[k]; });
-  state = Object.assign(blankState(), { attempts, sims: (d.sims || []).filter(s => s.qs && s.qs.every(valid)), read: d.read || {},
-    sessions: Array.isArray(d.sessions) ? d.sessions.filter(x => x && x.start && x.dur > 0) : [],
-    agenda: Array.isArray(d.agenda) ? d.agenda.filter(x => x && x.dia >= 0 && x.dia <= 6 && x.hora) : [],
-    metaHoras: d.metaHoras >= 1 && d.metaHoras <= 80 ? d.metaHoras : 12,
-    bankAnswers: Object.fromEntries(Object.entries(d.bankAnswers || {}).filter(([id, v]) => valid(id) && Number.isInteger(v) && v >= 0 && v <= 3)),
-    bankReveal: Object.fromEntries(Object.entries(d.bankReveal || {}).filter(([id, v]) => valid(id) && v === true)),
-    activeExam: (() => {
-      const e = d.activeExam;
-      if (!e || !Array.isArray(e.qs) || !e.qs.length || !e.qs.every(valid) || !Number.isInteger(e.idx) || e.idx < 0 || e.idx >= e.qs.length || !Number.isFinite(e.remaining) || e.remaining <= 0) return null;
-      const elapsed = !e.paused && e.savedAt ? Math.max(0, (Date.now() - e.savedAt) / 1000) : 0;
-      return Object.assign({}, e, { remaining: Math.max(0, e.remaining - elapsed), answers: e.answers || {}, flags: e.flags || {}, checked: e.checked || {} });
-    })() });
-  dirty = false;
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ app: 'caderno-ss', v: 4, at: Date.now(), data: state })); } catch (e) {}
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const finite = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
+  const valid = id => typeof id === 'string' && !!QMAP[id];
+  const validId = id => typeof id === 'string' && /^[a-z0-9_-]{1,64}$/i.test(id);
+  const validTopic = t => t === '' || (typeof t === 'string' && !!TMAP[t]);
+  const validSubject = (t, a) => a === '' || (validTopic(t) && !!ANAME[t + ':' + a]);
+  const validClock = h => typeof h === 'string' && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(h);
+  const safeIndexed = (data, count, booleans) => {
+    if (!isObj(data)) return {};
+    const out = {};
+    Object.entries(data).forEach(([k, v]) => { const i = Number(k);
+      if (/^(0|[1-9][0-9]*)$/.test(k) && Number.isInteger(i) && i >= 0 && i < count &&
+          (booleans ? typeof v === 'boolean' : Number.isInteger(v) && v >= 0 && v <= 3)) out[i] = v;
+    });
+    return out;
+  };
+  if (!isObj(d) || !isObj(d.attempts)) throw new Error('formato');
+  const attempts = {};
+  Object.entries(d.attempts).forEach(([k, v]) => {
+    if (valid(k) && isObj(v) && Number.isInteger(v.n) && v.n >= 0 && v.n <= 1000000 &&
+        Number.isInteger(v.ok) && v.ok >= 0 && v.ok <= v.n && typeof v.last === 'boolean' &&
+        finite(v.ts, 0, 9999999999999)) attempts[k] = { n: v.n, ok: v.ok, last: v.last, ts: v.ts };
+  });
+  const read = {};
+  const readKeys = new Set(TOPICS.flatMap(t => t.sections.map(s => t.id + ':' + s.assunto)));
+  if (isObj(d.read)) Object.entries(d.read).forEach(([k, v]) => { if (readKeys.has(k) && finite(v, 0, 9999999999999)) read[k] = v; });
+  const sessions = (Array.isArray(d.sessions) ? d.sessions : []).slice(-5000).filter(x =>
+    isObj(x) && validId(x.id) && validTopic(x.t || '') && validSubject(x.t || '', x.a || '') &&
+    finite(x.start, 0, 9999999999999) && finite(x.dur, 1, 43200) &&
+    typeof (x.note || '') === 'string' && (x.note || '').length <= 140
+  ).map(x => ({ id: x.id, t: x.t || '', a: x.a || '', start: x.start, dur: x.dur, note: x.note || '' }));
+  const durations = new Set([30,45,60,90,120,150,180]);
+  const agenda = (Array.isArray(d.agenda) ? d.agenda : []).slice(0,500).filter(x =>
+    isObj(x) && validId(x.id) && Number.isInteger(x.dia) && x.dia >= 0 && x.dia <= 6 &&
+    validClock(x.hora) && durations.has(x.dur) && ['resumo','questoes','simulado','revisao','lei'].includes(x.tipo) &&
+    validTopic(x.t || '') && validSubject(x.t || '', x.a || '') && typeof (x.obs || '') === 'string' &&
+    (x.obs || '').length <= 80 && typeof x.done === 'boolean'
+  ).map(x => ({ id:x.id, dia:x.dia, hora:x.hora, dur:x.dur, tipo:x.tipo, t:x.t||'', a:x.a||'', obs:x.obs||'', done:x.done }));
+  const sims = (Array.isArray(d.sims) ? d.sims : []).slice(-40).filter(s => {
+    if (!isObj(s) || !validId(s.id) || !Array.isArray(s.qs) || !s.qs.length || s.qs.length > 40 || !s.qs.every(valid)) return false;
+    if (!isObj(s.por) || !finite(s.date,0,9999999999999) || !finite(s.score,0,100) || !finite(s.used,0,86400) ||
+        !finite(s.total,1,86400) || !Number.isInteger(s.n) || s.n !== s.qs.length || !['treino','prova'].includes(s.mode) ||
+        typeof s.auto !== 'boolean' || !['acertos','erros','brancos','pts','ptsMax','espOk','espN'].every(k => finite(s[k],0,100000))) return false;
+    return Object.entries(s.por).every(([k,v]) => { const p=k.split(':'); return p.length===2 && validTopic(p[0]) && validSubject(p[0],p[1]) &&
+      isObj(v) && Number.isInteger(v.ok) && Number.isInteger(v.n) && v.ok>=0 && v.n>=v.ok && v.n<=40; });
+  }).map(s => ({ id:s.id,date:s.date,n:s.n,acertos:s.acertos,erros:s.erros,brancos:s.brancos,pts:s.pts,ptsMax:s.ptsMax,espOk:s.espOk,espN:s.espN,
+    score:s.score,used:s.used,total:s.total,mode:s.mode,preset:typeof s.preset==='string'?s.preset.slice(0,40):'',por:s.por,qs:s.qs.slice(),
+    answers:safeIndexed(s.answers,s.qs.length,false),auto:s.auto }));
+  const bankAnswers = {};
+  if (isObj(d.bankAnswers)) Object.entries(d.bankAnswers).forEach(([id,v]) => { if (valid(id) && Number.isInteger(v) && v>=0 && v<=3) bankAnswers[id]=v; });
+  const bankReveal = {};
+  if (isObj(d.bankReveal)) Object.entries(d.bankReveal).forEach(([id,v]) => { if (valid(id) && v===true) bankReveal[id]=true; });
+  const e=d.activeExam; let activeExam=null;
+  if (isObj(e) && validId(e.id) && Array.isArray(e.qs) && e.qs.length>0 && e.qs.length<=40 && e.qs.every(valid) &&
+      Number.isInteger(e.idx) && e.idx>=0 && e.idx<e.qs.length && finite(e.remaining,0.001,86400) && finite(e.total,1,86400) &&
+      ['treino','prova'].includes(e.mode) && typeof e.paused==='boolean' && finite(e.savedAt||0,0,9999999999999)) {
+    const elapsed=!e.paused && e.savedAt ? Math.max(0,(Date.now()-e.savedAt)/1000) : 0;
+    const remaining=Math.max(0,e.remaining-elapsed);
+    if (remaining>0) activeExam={ id:e.id,qs:e.qs.slice(),idx:e.idx,remaining,total:e.total,mode:e.mode,paused:e.paused,
+      answers:safeIndexed(e.answers,e.qs.length,false),flags:safeIndexed(e.flags,e.qs.length,true),checked:safeIndexed(e.checked,e.qs.length,true),
+      savedAt:e.savedAt||Date.now(),finished:false };
+  }
+  state = Object.assign(blankState(), { attempts,sims,read,sessions,agenda,
+    metaHoras:Number.isInteger(d.metaHoras)&&d.metaHoras>=1&&d.metaHoras<=80?d.metaHoras:12,bankAnswers,bankReveal,activeExam });
+  dirty=false;
+  try { localStorage.setItem(STORAGE_KEY,JSON.stringify({app:'caderno-ss',v:4,at:Date.now(),data:state})); } catch(e) {}
 }
 try {
   const saved = localStorage.getItem(STORAGE_KEY);
@@ -1459,6 +1509,7 @@ function openImport() {
     </div>`);
   root.querySelector('#imp-file').addEventListener('change', ev => {
     const f = ev.target.files[0]; if (!f) return;
+    if (f.size > 2000000 || (f.type && f.type !== 'application/json') || !f.name.toLowerCase().endsWith('.json')) { root.querySelector('#imp-err').textContent = 'Use um arquivo JSON válido de até 2 MB.'; ev.target.value = ''; return; }
     const rd = new FileReader(); rd.onload = () => { root.querySelector('#imp-code').value = rd.result; }; rd.readAsText(f);
   });
   root.querySelector('#imp-go').addEventListener('click', () => {
