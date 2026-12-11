@@ -54,7 +54,7 @@ window.EDITAL = {
   cronograma: [
     ['10/12/2026', 'Nota pública: provas redesignadas por decisão judicial de 09/12/2026. Aguardar edital retificador do IDECAN para confirmar a data, o horário e as demais etapas.']
   ],
-  /* Conteúdo programático específico, dividido em itens e associado aos tópicos da plataforma */
+  /* Conteúdo programático do cargo, dividido em itens e associado aos tópicos da plataforma */
   conteudo: [
     ['Fundamentos históricos e teórico-metodológicos do Serviço Social. O projeto ético-político do Serviço Social: construção e desafios.', ['fund']],
     ['Fundamentos éticos, ética profissional e legislação específica: Lei nº 8.662/1993, Código de Ética Profissional (Resolução CFESS nº 273/1993).', ['etica']],
