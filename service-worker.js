@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rumo-aprovacao-shell-v6';
+const CACHE_NAME = 'rumo-aprovacao-shell-v7';
 const APP_SHELL = [
   './',
   './index.html',
