@@ -373,7 +373,7 @@ function viewEdital() {
       <table class="tbl"><tbody>${ED.ficha.map(f => `<tr><td class="k">${f[0]}</td><td>${esc(f[1])}</td></tr>`).join('')}</tbody></table>
     </section>
     <section class="panel">
-      <div class="panel-head"><h2>Cronograma</h2><span class="xs">Retificação nº 05/2026</span></div>
+      <div class="panel-head"><h2>Cronograma</h2><span class="xs">Atualizado em ${ED.ultimaAtualizacao}</span></div>
       <table class="tbl"><tbody>${ED.cronograma.map(c => `<tr class="${c[0] === '10/01/2027' ? 'hl' : ''}"><td class="k tnum">${c[0]}</td><td>${esc(c[1])}</td></tr>`).join('')}</tbody></table>
     </section>
   </div>
