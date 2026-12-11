@@ -23,7 +23,7 @@ window.EDITAL = {
   composicao: [
     ['Conhecimentos Gerais', 'Língua Portuguesa', 10, '1,00', '10,00', false],
     ['Conhecimentos Gerais', 'Noções de Informática', 5, '1,00', '5,00', false],
-    ['Conhecimentos Gerais', 'História de Campina Grande/PB', 3, '1,00*', '3,00', true],
+    ['Conhecimentos Gerais', 'História de Campina Grande/PB', 3, '3,00', '3,00', true],
     ['Conhecimentos Gerais', 'Legislação e Ética no Serviço Público', 3, '1,00', '3,00', true],
     ['Conhecimentos Específicos', 'Conhecimentos específicos ao cargo', 20, '2,00', '40,00', true]
   ],
