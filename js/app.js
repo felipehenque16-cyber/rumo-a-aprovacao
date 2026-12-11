@@ -967,31 +967,16 @@ async function finishExam(auto) {
 
 /* ================= Resultado ================= */
 let resultFilter = 'all';
-function verdictHTML(s) {
-  if (!s.espN) return '';
-  const esp = Math.round((s.espOk / s.espN) * 20) * 2; // pontos projetados em 40
-  const need = Math.max(0, 30 - esp);
-  const minOk = esp >= 2;
-  let cls, msg;
-  if (!minOk) { cls = 'bad'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: abaixo do mínimo de 2 pontos exigido pelo edital.`; }
-  else if (need === 0) { cls = 'ok'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: só com eles você já alcançaria os 30 pontos exigidos (desde que faça ao menos 1 ponto em cada disciplina geral).`; }
-  else if (need <= 10) { cls = 'mid'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: faltariam ${need} pontos nos conhecimentos gerais (de 20 possíveis) para chegar a 30.`; }
-  else if (need <= 20) { cls = 'low'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: seriam necessários ${need} dos 20 pontos dos conhecimentos gerais, margem apertada.`; }
-  else { cls = 'bad'; msg = `Projeção de ${esp} de 40 pontos em Conhecimentos Específicos: mesmo acertando todos os conhecimentos gerais, não alcançaria os 30 pontos.`; }
-  return `<div class="proj proj-${cls}">${msg}</div>`;
-}
-
 function viewResult(id) {
   const s = state.sims.find(x => x.id === id);
   if (!s) return `<div class="panel empty"><h3>Resultado não encontrado</h3><p>Ele pode ter sido apagado ao zerar os dados.</p><a class="btn btn-primary" href="#/simulado">Novo simulado</a></div>`;
   const keys = Object.keys(s.por);
-  const proj = s.espN && s.espN < s.n ? Math.round((s.espOk / s.espN) * 20) * 2 : null;
   const items = s.qs.map((qid, i) => ({ q: QMAP[qid], i, ans: s.answers[i] })).filter(x => x.q && (resultFilter === 'all' || (resultFilter === 'wrong' && x.ans !== undefined && x.ans !== x.q.c) || (resultFilter === 'blank' && x.ans === undefined) || (resultFilter === 'right' && x.ans === x.q.c)));
   const wrongIds = s.qs.filter((qid, i) => s.answers[i] !== QMAP[qid].c);
   return `
   <div class="page-head">
     <div class="crumb"><a href="#/simulado">Simulador</a> · Resultado</div>
-    <h1 class="page-title">${s.auto ? 'Tempo esgotado — prova entregue' : 'Prova entregue'}</h1>
+    <h1 class="page-title">${s.auto ? 'Tempo esgotado — treino finalizado' : 'Treino finalizado'}</h1>
     <p class="page-lead">${fmtDate(s.date)} · ${s.n} questões · ${s.mode === 'prova' ? 'gabarito ao final' : 'correção imediata'} · tempo usado ${fmtTime(s.used)} de ${fmtTime(s.total)} (${fmtTime(s.used / s.n)} por questão)</p>
   </div>
   <section class="panel">
@@ -1000,11 +985,9 @@ function viewResult(id) {
       <div>
         <table class="tbl"><tbody>
           <tr><td class="k">Acertos / erros / em branco</td><td class="num"><span style="color:var(--color-success)">${s.acertos}</span> / <span style="color:var(--color-error)">${s.erros}</span> / ${s.brancos}</td></tr>
-          <tr><td class="k">Pontuação com os pesos do edital</td><td class="num">${fmtNum(s.pts)} de ${fmtNum(s.ptsMax)} pontos</td></tr>
-          ${proj !== null ? `<tr><td class="k">Projeção em Conhecimentos Específicos</td><td class="num">${proj} de 40 pontos</td></tr>` : ''}
+          <tr><td class="k">Pontuação ponderada do treino</td><td class="num">${fmtNum(s.pts)} de ${fmtNum(s.ptsMax)} pontos</td></tr>
         </tbody></table>
-        ${verdictHTML(s)}
-        <p class="verdict muted">Referência do edital: aprovação com no mínimo 30 dos 60 pontos da prova objetiva, pelo menos 1 ponto em cada disciplina de conhecimentos gerais e 2 pontos em conhecimentos específicos. Conhecimentos específicos valem 2 pontos por questão; os gerais, 1 ponto.</p>
+        <p class="verdict muted">Este resultado acompanha seu desempenho neste treino e não estima aprovação nem reproduz a nota oficial. O quadro de nível superior do edital apresenta divergências na quantidade de questões e na pontuação; consulte a página <a href="#/edital">Edital e prova</a> antes de interpretar a distribuição.</p>
       </div>
     </div>
   </section>
