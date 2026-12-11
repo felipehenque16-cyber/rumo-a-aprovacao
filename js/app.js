@@ -207,121 +207,49 @@ function nextUnread() {
   return null;
 }
 function viewHome() {
-  const all = statsFor(() => true);
-  const sims = state.sims;
-  const best = sims.length ? Math.max(...sims.map(s => s.score)) : null;
-  const totalSections = TOPICS.reduce((s, t) => s + t.sections.length, 0);
-  const totalRead = Object.keys(state.read).length;
+  const totalSections = TOPICS.reduce((sum, topic) => sum + topic.sections.length, 0);
+  const totalRead = TOPICS.reduce((sum, topic) => sum + readCount(topic), 0);
+  const progress = pct(totalRead, totalSections);
   const nu = nextUnread();
-  const plan = studyPlan();
-  const weak = weakest(4);
-  const d = daysLeft();
-  const prazo = d === null ? 'A definir' : d > 0 ? d : 0;
+
   return `
-  <div class="note warn"><b>Concurso com data em atualização.</b> ${esc(ED.situacaoProva)} <a href="${ED.links.notaPublica}" target="_blank" rel="noopener">Consultar nota oficial</a>.</div>
-  <section class="home-hero">
-    <div class="home-hero-copy">
-      <div class="home-eyebrow"><span class="home-eyebrow-dot"></span> SUA JORNADA DE PREPARAÇÃO</div>
-      <div class="crumb">CONCURSO PMCG 2026 <span>·</span> BANCA IDECAN</div>
-      <h1>Rumo à <span>Aprovação.</span></h1>
-      <p>Um espaço organizado para transformar seu plano de estudos em preparação de verdade para Assistente Social Educacional.</p>
-      <div class="home-hero-actions">
-        <a class="btn btn-primary" href="#/questoes"><i data-lucide="book-open"></i> Começar a estudar</a>
-        <a class="btn home-hero-secondary" href="#/edital">Consultar edital <i data-lucide="arrow-up-right"></i></a>
-      </div>
-    </div>
-    <div class="home-hero-side">
-      <div class="home-hero-mark"><i data-lucide="graduation-cap"></i></div>
-      <div class="home-hero-side-label">SUA PRÓXIMA CONQUISTA</div>
-      <div class="home-hero-count">${d === null ? '—' : d > 0 ? d : 0}<small>${d === null ? '' : 'dias'}</small></div>
-      <div class="home-hero-side-note">${d === null ? 'nova data aguardando confirmação oficial' : d > 0 ? 'até a prova objetiva' : 'data prevista já ultrapassada'}</div>
-      <div class="home-hero-date"><i data-lucide="calendar-days"></i> ${d === null ? 'Aguardando edital retificador' : EXAM_DATE.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
-    </div>
-    <div class="home-hero-foot"><span>ASSISTENTE SOCIAL EDUCACIONAL</span><span>PREFEITURA DE CAMPINA GRANDE · PB</span></div>
-  </section>
+    <main class="home-minimal">
+      <header class="home-minimal-head">
+        <div class="home-minimal-eyebrow">ASSISTENTE SOCIAL EDUCACIONAL · PMCG 2026</div>
+        <h1>Vamos estudar?</h1>
+        <p>Continue sua preparação no seu ritmo. Um passo de cada vez.</p>
+      </header>
 
-  <div class="home-progress">
-    <div class="home-progress-top"><div><b>Seu progresso de preparação</b><span>Resumos concluídos</span></div><strong>${pct(totalRead, totalSections)}%</strong></div>
-    <div class="home-progress-track"><span style="width:${pct(totalRead, totalSections)}%"></span></div>
-    <div class="home-progress-bottom"><span>${totalRead} de ${totalSections} resumos lidos</span><span>${totalSections - totalRead} restantes</span></div>
-  </div>
-
-  <div class="acct-banner"><div><b>Seu progresso fica salvo neste dispositivo</b><span class="small muted">Respostas, simulados, leituras e cronograma são gravados automaticamente neste navegador. Para levar seus dados a outro aparelho, use Exportar progresso.</span></div><span class="tag primary">Salvamento automático</span></div>
-  <div class="strip">
-    <div><div class="strip-label">Estudo nesta semana</div><div class="strip-value">${hm(studiedSince(weekStart()))}</div><div class="strip-sub">meta de ${state.metaHoras} h · ${prazo === 'A definir' ? 'data da prova a definir' : prazo + ' dias até a prova'}</div></div>
-    <div><div class="strip-label">Resumos lidos</div><div class="strip-value">${totalRead}<small> / ${totalSections}</small></div><div class="strip-sub">${pct(totalRead, totalSections)}% do conteúdo</div></div>
-    <div><div class="strip-label">Questões resolvidas</div><div class="strip-value">${all.seen}<small> / ${all.total}</small></div><div class="strip-sub">${all.n ? all.p + '% de acerto' : 'nenhuma ainda'} · <a href="#/questoes">resolver</a></div></div>
-    <div><div class="strip-label">Simulados</div><div class="strip-value">${sims.length}</div><div class="strip-sub">${best !== null ? 'melhor: ' + best + '%' : 'nenhum realizado'}</div></div>
-  </div>
-
-  <div class="cols">
-    <div class="stack">
-      <section class="panel">
-        <div class="panel-head"><h2>Conteúdo programático</h2><span class="xs">Conhecimentos específicos e seleção dos gerais</span></div>
-        <div class="table-wrap"><table class="tbl">
-          <thead><tr><th>Nº</th><th>Tópico</th><th class="num">Resumos</th><th class="num hide-sm">Questões</th><th class="num">Acerto</th></tr></thead>
-          <tbody>${TOPICS.map(t => { const s = topicStats(t.id); return `<tr>
-            <td class="tnum faint">${t.num}</td>
-            <td><a class="row-link" href="#/topico/${t.id}">${esc(t.title)}</a><div class="xs muted">${esc(t.short)}</div></td>
-            <td class="num">${readCount(t)}/${t.sections.length}</td>
-            <td class="num hide-sm">${s.seen}/${s.total}</td>
-            <td class="num">${pctCell(s)}</td></tr>`; }).join('')}</tbody>
-        </table></div>
+      <section class="home-next">
+        <div class="home-next-label">SEU PRÓXIMO PASSO</div>
+        ${nu ? `
+          <h2>${esc(nu.s.title)}</h2>
+          <p>${esc(nu.t.title)} · Tópico ${nu.t.num}</p>
+          <a class="btn btn-primary" href="#/topico/${nu.t.id}/resumo?s=${nu.s.assunto}">
+            <i data-lucide="book-open"></i> Continuar estudo
+          </a>
+        ` : `
+          <h2>Você concluiu todos os resumos!</h2>
+          <p>Agora, pratique com questões e simulados para revisar o conteúdo.</p>
+          <a class="btn btn-primary" href="#/questoes"><i data-lucide="list-check"></i> Resolver questões</a>
+        `}
       </section>
 
-      <section class="panel">
-        <div class="panel-head"><h2>Plano de estudos</h2><span class="xs">${plan.length ? plan.length + ' semanas até a prova' : 'datas em atualização'}</span></div>
-        ${plan.length ? `<div class="table-wrap"><table class="tbl">
-          <thead><tr><th>Sem.</th><th>Período</th><th>Foco</th><th class="hide-sm">Meta</th></tr></thead>
-          <tbody>${plan.map(w => `<tr class="${w.cur ? 'hl' : ''}"><td class="tnum">${w.n}${w.cur ? ' <span class="tag primary">atual</span>' : ''}</td><td class="tnum" style="white-space:nowrap">${w.per}</td><td>${w.foco}</td><td class="hide-sm muted">${w.meta}</td></tr>`).join('')}</tbody>
-        </table></div>` : `<div class="empty-inline">${esc(ED.situacaoProva)} Seu cronograma semanal continua disponível em <a href="#/cronograma">Meu cronograma</a>.</div>`}
-      </section>
-    </div>
-
-    <div class="stack">
-      ${homeOrgPanel()}
-      <section class="panel">
-        <div class="panel-head"><h2>Próximo passo</h2></div>
-        <div class="panel-body">
-          ${nu ? `<p class="small" style="margin-bottom:var(--space-3)">Próximo resumo não lido:<br><a href="#/topico/${nu.t.id}/resumo?s=${nu.s.assunto}"><b>${esc(nu.s.title)}</b></a><br><span class="xs muted">Tópico ${nu.t.num} · ${esc(nu.t.title)}</span></p>` : '<p class="small">Todos os resumos foram lidos. Concentre-se em simulados e no caderno de erros.</p>'}
-          <div class="btn-row">
-            <button class="btn btn-primary" data-action="preset-sim" data-p="prova">Simulado no formato da prova</button>
-            <a class="btn" href="#/questoes">Resolver questões</a>
-          </div>
-          <p class="xs muted" style="margin:var(--space-3) 0 0">20 questões de conhecimentos específicos, 90 minutos — mesmo ritmo da prova (3 h para 40 questões).</p>
+      <section class="home-progress-min" aria-label="Progresso dos estudos">
+        <div class="home-progress-min-top">
+          <span>Seu progresso</span>
+          <strong>${progress}%</strong>
         </div>
+        <div class="home-progress-min-track"><span style="width:${progress}%"></span></div>
+        <div class="home-progress-min-caption">${totalRead} de ${totalSections} resumos concluídos</div>
       </section>
 
-      <section class="panel">
-        <div class="panel-head"><h2>Ficha do concurso</h2><a class="xs" href="#/edital">Edital completo</a></div>
-        <table class="tbl"><tbody>
-          ${ED.ficha.filter(f => ['Cargo', 'Banca', 'Remuneração', 'Jornada', 'Vagas', 'Prova objetiva'].includes(f[0])).map(f => `<tr><td class="k">${f[0]}</td><td>${esc(f[1])}</td></tr>`).join('')}
-        </tbody></table>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head"><h2>Composição da prova</h2></div>
-        <table class="tbl">
-          <thead><tr><th>Disciplina</th><th class="num">Quest.</th><th class="num">Pontos</th></tr></thead>
-          <tbody>${ED.composicao.map(c => `<tr><td>${c[1]}${c[5] ? '' : ' <span class="xs faint">(fora do escopo)</span>'}</td><td class="num">${c[2]}</td><td class="num">${c[4]}</td></tr>`).join('')}</tbody>
-          <tfoot><tr><td>Soma das linhas</td><td class="num">${ED.composicao.reduce((n, c) => n + Number(c[2] || 0), 0)}</td><td class="num">${ED.composicao.reduce((n, c) => n + Number(String(c[4]).replace(',', '.')), 0).toFixed(2).replace('.', ',')}</td></tr></tfoot>
-        </table>
-        <p class="small note warn" style="margin-top:var(--space-3)"><b>Divergência no edital:</b> o quadro de nível superior soma 41 questões e 61 pontos pelas linhas listadas, mas declara total de 40 questões e 60 pontos. O item 10.2.2 também estabelece 1 ponto para questões gerais, enquanto a linha de História indica peso 3,00. Até esclarecimento oficial, os simulados desta plataforma não representam fielmente a distribuição da prova.</p>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head"><h2>Assuntos a reforçar</h2></div>
-        ${weak.length ? `<table class="tbl"><tbody>${weak.map(w => `<tr><td><a class="row-link" href="#/topico/${w.t}/questoes?a=${w.a}">${esc(w.name)}</a><div class="xs muted">${TMAP[w.t].num} · ${esc(TMAP[w.t].title)}</div></td><td class="num mid"><span class="pct ${lvl(w.p)}">${w.p}%</span></td></tr>`).join('')}</tbody></table>`
-          : '<div class="empty-inline">Os assuntos com menor aproveitamento aparecem aqui depois que você resolver questões.</div>'}
-      </section>
-
-      <section class="panel">
-        <div class="panel-head"><h2>Últimos simulados</h2></div>
-        ${sims.length ? sims.slice(-4).reverse().map(histItem).join('') : '<div class="empty-inline">Nenhum simulado realizado.</div>'}
-      </section>
-    </div>
-  </div>
-  ${footerNote()}`;
+      <nav class="home-shortcuts" aria-label="Acessos rápidos">
+        <a href="#/questoes"><i data-lucide="list-check"></i><span>Questões</span><i data-lucide="arrow-up-right"></i></a>
+        <a href="#/simulado"><i data-lucide="clipboard-check"></i><span>Simulados</span><i data-lucide="arrow-up-right"></i></a>
+        <a href="#/cronograma"><i data-lucide="calendar-days"></i><span>Cronograma</span><i data-lucide="arrow-up-right"></i></a>
+      </nav>
+    </main>`;
 }
 
 function histItem(s) {
