@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111d32">
+  <meta name="theme-color" content="#111d32">\n  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Rumo à Aprovação">
@@ -16,10 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/style.css">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-  <script>
-    (function(){ var d = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.setAttribute('data-theme', d ? 'dark' : 'light'); })();
-  </script>
+  <script src="./js/bootstrap.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#content">Pular para o conteúdo principal</a>
@@ -50,9 +47,5 @@
   <script src="./js/data-topics.js"></script>
   <script src="./js/data-questions.js"></script>
   <script src="./js/app.js"></script>
-  <script>
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
-    }
-  </script></body>
+  <script src="./js/register-sw.js"></script></body>
 </html>
