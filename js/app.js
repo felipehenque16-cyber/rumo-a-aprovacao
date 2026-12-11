@@ -1558,6 +1558,8 @@ function openImport() {
   });
   root.querySelector('#imp-go').addEventListener('click', () => {
     try {
+      const previous = localStorage.getItem(STORAGE_KEY);
+      if (previous) localStorage.setItem(STORAGE_KEY + '-backup', previous);
       importCode(root.querySelector('#imp-code').value.trim());
       bankAnswers = state.bankAnswers || {}; bankReveal = state.bankReveal || {}; exam = state.activeExam || null;
       clearInterval(timerId);
@@ -1619,7 +1621,7 @@ document.addEventListener('keydown', ev => {
   else {
     if (exam.mode === 'treino' && exam.checked[exam.idx]) return;
     const i = 'abcd'.indexOf(ev.key.toLowerCase());
-    if (i >= 0 && ev.key.length === 1) { const qid = exam.qs[exam.idx]; if (isCut(qid, i)) toggleCut(qid, i); else exam.answers[exam.idx] = i; router(); }
+    if (i >= 0 && ev.key.length === 1) { const qid = exam.qs[exam.idx]; if (isCut(qid, i)) toggleCut(qid, i); else exam.answers[exam.idx] = i; save(); router(); }
   }
 });
 
