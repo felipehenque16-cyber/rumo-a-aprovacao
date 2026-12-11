@@ -1,1 +1,6 @@
-'use strict';\nif ('serviceWorker' in navigator && location.protocol !== 'file:') {\n  window.addEventListener('load', function () {\n    navigator.serviceWorker.register('./service-worker.js').catch(function () {});\n  });\n}\n
+'use strict';
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./service-worker.js').catch(function () {});
+  });
+}
