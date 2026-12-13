@@ -1,10 +1,12 @@
-const CACHE_NAME = 'rumo-aprovacao-shell-v8';
+const CACHE_NAME = 'rumo-aprovacao-shell-v12';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/style.css',
   './js/app.js',
+  './js/bootstrap.js',
+  './js/register-sw.js',
   './js/data-edital.js',
   './js/data-topics.js',
   './js/data-questions.js',
