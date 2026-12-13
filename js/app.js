@@ -351,6 +351,7 @@ function viewHome() {
       <div class="home-minimal-links">
         <a href="#/questoes"><i data-lucide="list-checks"></i><span><strong>Questões</strong><small>Pratique os assuntos</small></span><i data-lucide="chevron-right"></i></a>
         <a href="#/simulado"><i data-lucide="clipboard-check"></i><span><strong>Simulados</strong><small>Teste sua preparação</small></span><i data-lucide="chevron-right"></i></a>
+        <a href="#/jogos"><i data-lucide="gamepad-2"></i><span><strong>Jogos de fixação</strong><small>Aprenda praticando</small></span><i data-lucide="chevron-right"></i></a>
         <a href="#/cronograma"><i data-lucide="calendar-days"></i><span><strong>Cronograma</strong><small>Organize seus estudos</small></span><i data-lucide="chevron-right"></i></a>
         <a href="#/edital"><i data-lucide="file-text"></i><span><strong>Ver edital</strong><small>Consulte o conteúdo da prova</small></span><i data-lucide="chevron-right"></i></a>
       </div>
