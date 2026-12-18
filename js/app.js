@@ -151,20 +151,21 @@ function modal({ title, body, confirm = 'Confirmar', cancel = 'Cancelar', danger
 let gameConfig = { topic: 'all', count: 10 };
 let game = null;
 function gamePool(mode) {
-  return QS.filter(q => (gameConfig.topic === 'all' || q.t === gameConfig.topic) &&
+  return QS.filter(q => !isPending(q.id) && (gameConfig.topic === 'all' || q.t === gameConfig.topic) &&
     (mode !== 'wrong' || (state.attempts[q.id] && state.attempts[q.id].last === false)));
 }
 function startGame(mode) {
+  if (!['quiz', 'tf', 'wrong'].includes(mode)) return;
   const pool = gamePool(mode);
   if (!pool.length) { toast(mode === 'wrong' ? 'Você ainda não tem questões erradas para revisar.' : 'Não há questões disponíveis neste filtro.'); return; }
-  game = { mode: mode, items: shuffle(pool).slice(0, Math.min(gameConfig.count, pool.length)).map(q => ({ id: q.id, statementIndex: mode === 'tf' ? Math.floor(Math.random() * 4) : null })), idx: 0, score: 0, streak: 0, bestStreak: 0, answers: [], finished: false };
+  game = { mode: mode, items: shuffle(pool).slice(0, Math.min(gameConfig.count, pool.length)).map(q => ({ id: q.id, statementIndex: mode === 'tf' ? Math.floor(Math.random() * q.o.length) : null })), idx: 0, score: 0, streak: 0, bestStreak: 0, answers: [], finished: false };
   router();
 }
 function viewGames() {
   if (!game) {
-    const wrong = QS.filter(q => state.attempts[q.id] && state.attempts[q.id].last === false).length;
+    const wrong = gamePool('wrong').length;
     return '<div class="page-head"><div class="crumb">Prática · Aprendizagem ativa</div><h1 class="page-title">Jogos de fixação</h1><p class="page-lead">Aprenda praticando. Receba comentários na hora, some pontos e acompanhe sua sequência de acertos. Os jogos usam o banco de questões do edital e atualizam seu desempenho.</p></div>' +
-    '<section class="panel game-setup"><div class="panel-head"><h2>Personalize sua rodada</h2><span class="xs muted">' + QS.length + ' questões disponíveis</span></div><div class="panel-body game-filters">' +
+    '<section class="panel game-setup"><div class="panel-head"><h2>Personalize sua rodada</h2><span class="xs muted">' + gamePool('quiz').length + ' questões disponíveis</span></div><div class="panel-body game-filters">' +
     '<div class="fg"><label for="game-topic">Conteúdo</label><select class="select" id="game-topic"><option value="all">Todos os tópicos</option>' + TOPICS.map(t => '<option value="' + t.id + '"' + (gameConfig.topic === t.id ? ' selected' : '') + '>' + t.num + ' · ' + esc(t.title) + '</option>').join('') + '</select></div>' +
     '<div class="fg"><label for="game-count">Questões por rodada</label><select class="select" id="game-count">' + [5,10,15,20].map(n => '<option value="' + n + '"' + (gameConfig.count === n ? ' selected' : '') + '>' + n + ' questões</option>').join('') + '</select></div></div></section>' +
     '<div class="game-grid">' +
@@ -1436,7 +1437,7 @@ document.addEventListener('click', async ev => {
   }
 });
 document.addEventListener('change', ev => {
-  if (ev.target.id === 'game-topic') { gameConfig.topic = ev.target.value; return; }
+  if (ev.target.id === 'game-topic') { gameConfig.topic = ev.target.value; router(); $('#game-topic')?.focus(); return; }
   if (ev.target.id === 'game-count') { gameConfig.count = Math.max(5, Math.min(20, +ev.target.value || 10)); return; }
   const id = ev.target.id;
   if (ev.target.dataset.agDone) { const it = state.agenda.find(x => x.id === ev.target.dataset.agDone); if (it) { it.done = ev.target.checked; save(); rerenderKeepScroll(); } return; }
@@ -1481,6 +1482,7 @@ document.addEventListener('click', async ev => {
       if (!game || game.finished || game.answers[game.idx]) break;
       const item = game.items[game.idx], q = QMAP[item.id], isTF = game.mode === 'tf';
       const choice = isTF ? el.dataset.v : +el.dataset.i;
+      if (isTF ? !['true', 'false'].includes(choice) : !Number.isInteger(choice) || choice < 0 || choice >= q.o.length) break;
       const statementCorrect = isTF && item.statementIndex === q.c;
       const correct = isTF ? (choice === 'true') === statementCorrect : choice === q.c;
       game.answers[game.idx] = { choice: choice, correct: correct };
