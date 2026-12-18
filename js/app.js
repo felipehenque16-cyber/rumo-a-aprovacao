@@ -164,14 +164,14 @@ function startGame(mode) {
 function viewGames() {
   if (!game) {
     const wrong = gamePool('wrong').length;
-    return '<div class="page-head"><div class="crumb">Prática · Aprendizagem ativa</div><h1 class="page-title">Jogos de fixação</h1><p class="page-lead">Aprenda praticando. Receba comentários na hora, some pontos e acompanhe sua sequência de acertos. Os jogos usam o banco de questões do edital e atualizam seu desempenho.</p></div>' +
+    return '<div class="page-head games-editorial"><div class="crumb">PRÁTICA</div><h1 class="page-title">Jogos de fixação</h1><p class="page-lead">Escolha como praticar. A correção aparece na hora, e suas respostas ficam no histórico.</p></div>' +
     '<section class="panel game-setup"><div class="panel-head"><h2>Personalize sua rodada</h2><span class="xs muted">' + gamePool('quiz').length + ' questões disponíveis</span></div><div class="panel-body game-filters">' +
     '<div class="fg"><label for="game-topic">Conteúdo</label><select class="select" id="game-topic"><option value="all">Todos os tópicos</option>' + TOPICS.map(t => '<option value="' + t.id + '"' + (gameConfig.topic === t.id ? ' selected' : '') + '>' + t.num + ' · ' + esc(t.title) + '</option>').join('') + '</select></div>' +
     '<div class="fg"><label for="game-count">Questões por rodada</label><select class="select" id="game-count">' + [5,10,15,20].map(n => '<option value="' + n + '"' + (gameConfig.count === n ? ' selected' : '') + '>' + n + ' questões</option>').join('') + '</select></div></div></section>' +
     '<div class="game-grid">' +
-    '<article class="game-tile"><div class="game-icon"><i data-lucide="zap"></i></div><span class="game-kicker">Múltipla escolha</span><h2>Quiz de fixação</h2><p>Responda às questões e descubra na hora se acertou. Cada acerto aumenta sua sequência.</p><button class="btn btn-primary" data-action="game-start" data-mode="quiz">Começar quiz <i data-lucide="arrow-right"></i></button></article>' +
-    '<article class="game-tile"><div class="game-icon"><i data-lucide="check-circle-2"></i></div><span class="game-kicker">Leitura atenta</span><h2>Verdadeiro ou falso</h2><p>Analise uma alternativa por vez e decida se ela responde corretamente ao enunciado.</p><button class="btn btn-primary" data-action="game-start" data-mode="tf">Jogar agora <i data-lucide="arrow-right"></i></button></article>' +
-    '<article class="game-tile"><div class="game-icon"><i data-lucide="target"></i></div><span class="game-kicker">Reforço personalizado</span><h2>Desafio dos erros</h2><p>Volte aos assuntos em que você teve dificuldade e tente acertar desta vez.</p><div class="game-tile-meta">' + wrong + (wrong === 1 ? ' questão para revisar' : ' questões para revisar') + '</div><button class="btn ' + (wrong ? 'btn-primary' : '') + '" data-action="game-start" data-mode="wrong" ' + (wrong ? '' : 'disabled') + '>Revisar erros <i data-lucide="arrow-right"></i></button></article></div>' +
+    '<article class="game-tile game-tile--quiz"><div class="game-icon"><i data-lucide="zap"></i></div><span class="game-kicker">Múltipla escolha</span><h2>Quiz de fixação</h2><p>Responda às questões e descubra na hora se acertou. Cada acerto aumenta sua sequência.</p><button class="btn btn-primary" data-action="game-start" data-mode="quiz">Começar quiz <i data-lucide="arrow-right"></i></button></article>' +
+    '<article class="game-tile game-tile--tf"><div class="game-icon"><i data-lucide="check-circle-2"></i></div><span class="game-kicker">Leitura atenta</span><h2>Verdadeiro ou falso</h2><p>Analise uma alternativa por vez e decida se ela responde corretamente ao enunciado.</p><button class="btn btn-primary" data-action="game-start" data-mode="tf">Jogar agora <i data-lucide="arrow-right"></i></button></article>' +
+    '<article class="game-tile game-tile--wrong"><div class="game-icon"><i data-lucide="target"></i></div><span class="game-kicker">Reforço personalizado</span><h2>Desafio dos erros</h2><p>Volte aos assuntos em que você teve dificuldade e tente acertar desta vez.</p><div class="game-tile-meta">' + wrong + (wrong === 1 ? ' questão para revisar' : ' questões para revisar') + '</div><button class="btn ' + (wrong ? 'btn-primary' : '') + '" data-action="game-start" data-mode="wrong" ' + (wrong ? '' : 'disabled') + '>Revisar erros <i data-lucide="arrow-right"></i></button></article></div>' +
     '<div class="note">As respostas dos jogos também entram no histórico de desempenho e no caderno de erros. Cada rodada embaralha as questões para favorecer a recuperação ativa da memória.</div>';
   }
   if (game.finished) {
@@ -329,17 +329,22 @@ function viewHome() {
   const nextHref = nu ? `#/topico/${nu.t.id}/resumo?s=${nu.s.assunto}` : '#/questoes';
   return `
   <section class="home-minimal">
-    <div class="home-minimal-kicker">RUMO À APROVAÇÃO <span>·</span> PMCG 2026</div>
-    <h1>Vamos estudar?</h1>
-    <p class="home-minimal-intro">Assistente Social Educacional · Banca IDECAN</p>
+    <header class="home-editorial">
+      <div class="home-editorial-copy">
+        <div class="home-minimal-kicker">PMCG 2026 <span>·</span> BANCA IDECAN</div>
+        <h1>Rumo à Aprovação<span>.</span></h1>
+        <p class="home-minimal-intro">Preparação para Assistente Social Educacional</p>
+      </div>
     <a class="home-continue" href="${nextHref}">
       <span class="home-continue-icon"><i data-lucide="book-open"></i></span>
-      <span class="home-continue-copy"><small>SEU PRÓXIMO PASSO</small><strong>${nextTitle}</strong><em>${nu ? 'Continuar de onde parou' : 'Começar uma revisão'}</em></span>
+      <span class="home-continue-copy"><small>CONTINUE DE ONDE PAROU</small><strong>${nextTitle}</strong><em>${nu ? 'Abrir resumo' : 'Começar uma revisão'}</em></span>
       <i class="home-continue-arrow" data-lucide="arrow-right"></i>
     </a>
+    </header>
+    <div class="home-study-status" aria-label="Resumo do estudo">
     <div class="home-minimal-progress">
       <div><span>Seu progresso</span><strong>${progress}%</strong></div>
-      <div class="home-minimal-track"><span style="width:${progress}%"></span></div>
+      <div class="home-minimal-track" role="progressbar" aria-label="Resumos concluídos" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${progress}%"></span></div>
       <small>${totalRead} de ${totalSections} resumos concluídos</small>
     </div>
     <div class="home-minimal-stats">
@@ -347,12 +352,13 @@ function viewHome() {
       <div><strong>${all.n ? all.p + '%' : '—'}</strong><span>taxa de acerto</span></div>
       <div><strong>${hm(studiedSince(weekStart()))}</strong><span>estudo nesta semana</span></div>
     </div>
+    </div>
     <div class="home-minimal-section">
-      <div class="home-minimal-section-head"><h2>Acessos rápidos</h2><span>Escolha por onde começar</span></div>
+      <div class="home-minimal-section-head"><h2>Seu estudo</h2></div>
       <div class="home-minimal-links">
         <a href="#/questoes"><i data-lucide="list-checks"></i><span><strong>Questões</strong><small>Pratique os assuntos</small></span><i data-lucide="chevron-right"></i></a>
         <a href="#/simulado"><i data-lucide="clipboard-check"></i><span><strong>Simulados</strong><small>Teste sua preparação</small></span><i data-lucide="chevron-right"></i></a>
-        <a href="#/jogos"><i data-lucide="gamepad-2"></i><span><strong>Jogos de fixação</strong><small>Aprenda praticando</small></span><i data-lucide="chevron-right"></i></a>
+        <a class="home-games-link" href="#/jogos"><i data-lucide="gamepad-2"></i><span><strong>Jogos de fixação</strong><small>Quiz, verdadeiro ou falso e revisão de erros</small></span><i data-lucide="chevron-right"></i></a>
         <a href="#/cronograma"><i data-lucide="calendar-days"></i><span><strong>Cronograma</strong><small>Organize seus estudos</small></span><i data-lucide="chevron-right"></i></a>
         <a href="#/edital"><i data-lucide="file-text"></i><span><strong>Ver edital</strong><small>Consulte o conteúdo da prova</small></span><i data-lucide="chevron-right"></i></a>
       </div>
