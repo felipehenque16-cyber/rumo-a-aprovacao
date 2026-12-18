@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rumo-aprovacao-shell-v13';
+const CACHE_NAME = 'rumo-aprovacao-shell-v14';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,7 +10,10 @@ const APP_SHELL = [
   './js/data-edital.js',
   './js/data-topics.js',
   './js/data-questions.js',
-  './icons/icon.svg'
+  './icons/rumo-mark.svg',
+  './icons/rumo-192.png',
+  './icons/rumo-512.png',
+  './icons/rumo-touch.png'
 ];
 
 self.addEventListener('install', event => {
